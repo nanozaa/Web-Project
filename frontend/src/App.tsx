@@ -1,0 +1,216 @@
+import { useEffect, useState, type ReactNode, type FormEvent } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BarChart3, CalendarDays, ChevronRight, Clock3, Menu, Search, ShoppingBag , UserRound, Utensils, X } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useStore, type MenuItem } from './store';
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+
+async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = useStore.getState().accessToken;
+  const response = await fetch(`${API}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({ message: 'Request failed' }));
+    throw new Error(body.message || 'Request failed');
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json();
+}
+
+function Header() {
+  const [open, setOpen] = useState(false);
+  const { cart, user, logout } = useStore();
+  const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+  return <header className="header">
+    <Link to="/" className="brand" aria-label="Savoria home"><span>S</span><strong>SAVORIA</strong></Link>
+    <nav className={open ? 'nav open' : 'nav'} aria-label="Primary navigation">
+      <Link to="/" onClick={() => setOpen(false)}>Home</Link>
+      <Link to="/menu" onClick={() => setOpen(false)}>Menu</Link>
+      <Link to="/about" onClick={() => setOpen(false)}>Our Story</Link>
+      <Link to="/reservations" onClick={() => setOpen(false)}>Reservations</Link>
+      <Link to="/contact" onClick={() => setOpen(false)}>Contact</Link>
+    </nav>
+    <div className="header-actions">
+      {user ? <><Link className="icon-link" to={user.role === 'CUSTOMER' ? '/orders' : '/dashboard'} title="Account"><UserRound size={19}/></Link><button className="text-btn" onClick={logout}>Sign out</button></> : <Link className="text-btn" to="/login">Sign in</Link>}
+      <Link to="/cart" className="cart-link" aria-label={`Cart with ${count} items`}><ShoppingBag size={20}/>{count > 0 && <b>{count}</b>}</Link>
+      <button className="menu-btn" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <X/> : <Menu/>}</button>
+    </div>
+  </header>;
+}
+
+function Footer() {
+  return <footer><div><div className="footer-brand"><span>S</span><strong>SAVORIA</strong></div><p>Seasonal ingredients. Thoughtful cooking.<br/>An evening worth remembering.</p></div><div><b>Visit</b><p>18 Olive Street, Brooklyn</p><p>Tue-Sun, 5pm-11pm</p></div><div><b>Explore</b><Link to="/menu">Menu</Link><Link to="/reservations">Reservations</Link><Link to="/contact">Contact</Link></div></footer>;
+}
+
+function Shell({ children }: { children: ReactNode }) { return <><Header/><main>{children}</main><Footer/></>; }
+
+function Home() {
+  const [items, setItems] = useState<MenuItem[]>([]);
+  useEffect(() => { api<{ items: MenuItem[] }>('/menu?limit=4').then(d => setItems(d.items)).catch(() => setItems([])); }, []);
+  return <Shell><section className="hero-section">
+    <div className="hero-copy"><p className="eyebrow">Modern Mediterranean Dining</p><h1>Made with season,<br/><em>served with soul.</em></h1><p>Warm hospitality, vibrant ingredients and dishes that invite you to linger a little longer.</p><div className="hero-buttons"><Link className="primary" to="/menu">Explore the menu <ChevronRight size={18}/></Link><Link className="secondary" to="/reservations">Reserve a table</Link></div></div>
+    <div className="hero-image"><img src="https://images.unsplash.com/photo-1547592180-85f173990554?w=1400" alt="Seasonal dish presentation"/><div className="chef-note"><span>Tonight's ritual</span><b>Share, taste, stay</b></div></div>
+  </section>
+  <section className="featured"><div className="section-heading"><div><p className="eyebrow">From the kitchen</p><h2>Seasonal favourites</h2></div><Link to="/menu">View full menu <ChevronRight size={16}/></Link></div>
+    {items.length ? <div className="dish-grid">{items.map(item => <DishCard key={item.id} item={item}/>)}</div> : <ApiEmpty/>}
+  </section></Shell>;
+}
+
+function ApiEmpty() { return <div className="empty"><Utensils/><h3>The kitchen is warming up</h3><p>Start the API and seed the database to view the menu.</p></div>; }
+
+function DishCard({ item }: { item: MenuItem }) {
+  const add = useStore(s => s.addToCart);
+  return <article className="dish-card"><Link to={`/menu/${item.slug}`}><img src={item.imageUrl} alt={item.name}/></Link><div><p className="category">{item.category?.name || 'Savoria'}</p><h3>{item.name}</h3><p>{item.description}</p><div className="dish-bottom"><strong>${Number(item.price).toFixed(2)}</strong><button onClick={() => add(item)} aria-label={`Add ${item.name} to cart`}>+</button></div></div></article>;
+}
+
+function MenuPage() {
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [categories, setCategories] = useState<{name:string;slug:string}[]>([]);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [sort, setSort] = useState('');
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { api<{items:MenuItem[]}>(`/menu?limit=50&search=${encodeURIComponent(search)}&category=${category}&sort=${sort}`).then(d => setItems(d.items)).catch(() => setItems([])).finally(() => setLoading(false)); api<any[]>('/categories').then(setCategories).catch(() => setCategories([])); }, [search, category, sort]);
+  return <Shell><div className="page-header"><p className="eyebrow">Savoria kitchen</p><h1>Our menu</h1></div><div className="menu-toolbar"><label><Search size={18}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search dishes"/></label><select value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select><select value={sort} onChange={e => setSort(e.target.value)}><option value="">Recommended</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></div>{loading ? <div className="loading">Loading menu...</div> : items.length ? <div className="dish-grid menu-grid">{items.map(item => <DishCard key={item.id} item={item}/>)}</div> : <ApiEmpty/>}</Shell>;
+}
+
+function Details() {
+  const { slug } = useParams();
+  const [item, setItem] = useState<MenuItem & { ingredients?: string[]; allergens?: string[] }>();
+  const [qty, setQty] = useState(1);
+  const add = useStore(s => s.addToCart);
+  useEffect(() => { api<MenuItem & { ingredients?: string[]; allergens?: string[] }>(`/menu/${slug}`).then(setItem).catch(() => setItem(undefined)); }, [slug]);
+  if (!item) return <Shell><ApiEmpty/></Shell>;
+  return <Shell><div className="detail-page"><img src={item.imageUrl} alt={item.name}/><div><p className="eyebrow">{item.category?.name}</p><h1>{item.name}</h1><p className="detail-description">{item.description}</p><strong className="detail-price">${Number(item.price).toFixed(2)}</strong><div className="quantity"><button onClick={() => setQty(Math.max(1, qty - 1))}>-</button><span>{qty}</span><button onClick={() => setQty(qty + 1)}>+</button></div><button className="primary add-large" onClick={() => add(item, qty)}>Add to cart <ShoppingBag size={18}/></button>{item.ingredients && <div className="detail-meta"><b>Ingredients</b><p>{item.ingredients.join(', ')}</p></div>}</div></div></Shell>;
+}
+
+function Protected({ children }: { children: ReactNode }) {
+  const user = useStore(s => s.user);
+  return user ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+function Cart() {
+  const { cart, setQuantity, removeFromCart } = useStore();
+  const subtotal = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  return <Shell><div className="page-header"><p className="eyebrow">Your selection</p><h1>Shopping cart</h1></div>{cart.length ? <div className="cart-layout"><div>{cart.map(item => <article className="cart-line" key={item.id}><img src={item.imageUrl} alt={item.name}/><div><h3>{item.name}</h3><p>${Number(item.price).toFixed(2)}</p></div><div className="quantity small"><button onClick={() => setQuantity(item.id, item.quantity - 1)}>−</button><span>{item.quantity}</span><button onClick={() => setQuantity(item.id, item.quantity + 1)}>+</button></div><button className="remove" onClick={() => removeFromCart(item.id)} aria-label={`Remove ${item.name}`}><X size={18}/></button></article>)}</div><aside className="summary"><h3>Order summary</h3><p><span>Subtotal</span><b>${subtotal.toFixed(2)}</b></p><p><span>Delivery</span><b>$4.50</b></p><hr/><p className="total"><span>Total</span><b>${(subtotal + 4.5).toFixed(2)}</b></p><Link className="primary" to="/checkout">Proceed to checkout</Link></aside></div> : <div className="empty"><ShoppingBag/><h3>Your cart is empty</h3><Link className="primary" to="/menu">Explore menu</Link></div>}</Shell>;
+}
+
+function Checkout() {
+  const { cart, clearCart } = useStore();
+  const [method, setMethod] = useState<'CARD'|'CASH'>('CARD');
+  const [status, setStatus] = useState('');
+  const navigate = useNavigate();
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!cart.length) return;
+    setStatus('Placing your order...');
+    try {
+      const order = await api<{id:string}>('/orders', { method: 'POST', body: JSON.stringify({ items: cart.map(i => ({ itemId: i.id, quantity: i.quantity })), paymentMethod: method }) });
+      await api(`/payments/intent`, { method: 'POST', body: JSON.stringify({ orderId: order.id }) });
+      clearCart();
+      setStatus('Order confirmed');
+      navigate('/orders');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Checkout failed');
+    }
+  }
+  const subtotal = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  return <Shell><div className="page-header"><p className="eyebrow">Secure checkout</p><h1>Complete your order</h1></div><form className="checkout-layout" onSubmit={submit}><section className="checkout-card"><h3>Payment method</h3><label className={method === 'CARD' ? 'payment-option selected' : 'payment-option'}><input type="radio" name="payment" checked={method === 'CARD'} onChange={() => setMethod('CARD')}/><span><b>Card payment</b><small>Secure Stripe test payment</small></span></label><label className={method === 'CASH' ? 'payment-option selected' : 'payment-option'}><input type="radio" name="payment" checked={method === 'CASH'} onChange={() => setMethod('CASH')}/><span><b>Cash on delivery</b><small>Pay when your order arrives</small></span></label></section><aside className="summary"><h3>Payment summary</h3><p><span>Subtotal</span><b>${subtotal.toFixed(2)}</b></p><p><span>Delivery</span><b>$4.50</b></p><hr/><p className="total"><span>Total</span><b>${(subtotal + (cart.length ? 4.5 : 0)).toFixed(2)}</b></p><button className="primary" disabled={!cart.length}>{method === 'CARD' ? 'Pay and place order' : 'Place cash order'}</button>{status && <p className="form-status" role="status">{status}</p>}</aside></form></Shell>;
+}
+
+function Login() {
+  const [register, setRegister] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const setAuth = useStore(s => s.setAuth);
+  const navigate = useNavigate();
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    setBusy(true); setError('');
+    try {
+      if (register) await api('/auth/register', { method: 'POST', body: JSON.stringify({ name: data.get('name'), email: data.get('email'), password: data.get('password') }) });
+      const result = await api<{accessToken:string;user:any}>('/auth/login', { method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password') }) });
+      setAuth(result.user, result.accessToken);
+      navigate(result.user.role === 'CUSTOMER' ? '/orders' : '/dashboard');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Authentication failed'); }
+    finally { setBusy(false); }
+  }
+  return <Shell><div className="auth-page"><form className="auth-card" onSubmit={submit}><p className="eyebrow">{register ? 'Join Savoria' : 'Welcome back'}</p><h1>{register ? 'Create account' : 'Sign in'}</h1>{register && <label>Full name<input name="name" required minLength={2}/></label>}<label>Email address<input name="email" type="email" required/></label><label>Password<input name="password" type="password" required minLength={8}/></label>{error && <p className="form-error">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait...' : register ? 'Create account' : 'Sign in'}</button><button type="button" className="link-button" onClick={() => setRegister(!register)}>{register ? 'Already have an account? Sign in' : 'New to Savoria? Create account'}</button><div className="demo-logins"><b>Demo accounts</b><small>Customer: customer@savoria.com</small><small>Staff: staff@savoria.com</small><small>Admin: admin@savoria.com</small><small>Password: Password123!</small></div></form></div></Shell>;
+}
+
+function Reservations() {
+  const user = useStore(s => s.user);
+  const [status, setStatus] = useState('');
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!user) { setStatus('Please sign in to reserve a table'); return; }
+    const data = new FormData(e.currentTarget);
+    try {
+      await api('/reservations', { method: 'POST', body: JSON.stringify({ date: new Date(`${data.get('date')}T${data.get('time')}:00`).toISOString(), time: data.get('time'), guests: Number(data.get('guests')), specialNotes: data.get('notes') }) });
+      setStatus('Reservation request received');
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'Reservation failed'); }
+  }
+  return <Shell><div className="reservation-page"><div><p className="eyebrow">At the table</p><h1>A seat is waiting.</h1><p>Join us for an evening shaped around the season.</p><div className="reservation-detail"><CalendarDays/><span><b>Opening hours</b><small>Tuesday-Sunday, 5pm-11pm</small></span></div></div><form className="reservation-form" onSubmit={submit}><h3>Reserve your table</h3><div className="form-row"><label>Date<input name="date" type="date" required defaultValue={new Date(Date.now()+86400000).toISOString().slice(0,10)}/></label><label>Time<select name="time" defaultValue="19:30"><option>17:30</option><option>18:00</option><option>18:30</option><option>19:00</option><option>19:30</option><option>20:00</option><option>20:30</option><option>21:00</option></select></label></div><label>Guests<select name="guests" defaultValue="2">{[1,2,3,4,5,6,7,8].map(n => <option key={n} value={n}>{n} {n === 1 ? 'guest' : 'guests'}</option>)}</select></label><label>Special requests<textarea name="notes" rows={3} placeholder="Dietary needs or a special occasion"/></label><button className="primary">Request reservation</button>{status && <p role="status" className="form-status">{status}</p>}</form></div></Shell>;
+}
+
+function Orders() {
+  const [orders, setOrders] = useState<any[]>([]);
+  useEffect(() => {
+    const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000');
+    api<{items:any[]}>('/orders').then(d => {
+      setOrders(d.items);
+      d.items.forEach(order => socket.emit('join-order', order.id));
+    }).catch(() => setOrders([]));
+    socket.on('order-status', (update: {orderId:string;status:string}) => setOrders(current => current.map(order => order.id === update.orderId ? {...order, status: update.status} : order)));
+    return () => { socket.disconnect(); };
+  }, []);
+  return <Shell><div className="page-header"><p className="eyebrow">Your account</p><h1>Order tracking</h1></div>{orders.length ? <div className="order-list">{orders.map(order => <article className="order-card" key={order.id}><div><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></div><div className="status-pill">{order.status.replaceAll('_',' ')}</div><strong>${Number(order.total).toFixed(2)}</strong></article>)}</div> : <div className="empty"><Clock3/><h3>No orders yet</h3><Link className="primary" to="/menu">Order from the menu</Link></div>}</Shell>;
+}
+
+function About() {
+  return <Shell><section className="story-page"><div><p className="eyebrow">Our story</p><h1>Cooking with conviction.</h1><p>Savoria began with a simple belief: the best dining feels generous, relaxed and deeply connected to place.</p><p>Our kitchen works closely with growers, bakers and makers, letting excellent ingredients lead every dish.</p></div><img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1200" alt="Savoria dining room"/></section></Shell>;
+}
+
+function Contact() {
+  const [sent, setSent] = useState(false);
+  return <Shell><div className="contact-page"><div><p className="eyebrow">Get in touch</p><h1>We would love to hear from you.</h1><p><b>Visit</b><br/>18 Olive Street, Brooklyn, NY 11201</p><p><b>Call</b><br/>+1 555 0142</p><p><b>Hours</b><br/>Tuesday-Sunday, 5pm-11pm</p></div><form className="contact-form" onSubmit={e => { e.preventDefault(); setSent(true); }}><label>Name<input required/></label><label>Email<input type="email" required/></label><label>Message<textarea required rows={5}/></label><button className="primary">Send message</button>{sent && <p className="form-status">Thank you. Our team will reply shortly.</p>}</form></div></Shell>;
+}
+
+function Dashboard() {
+  const [stats, setStats] = useState<any>();
+  const [orders, setOrders] = useState<any[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    Promise.all([api<any>('/analytics'), api<{items:any[]}>('/orders')]).then(([analytics, data]) => { setStats(analytics); setOrders(data.items); }).catch(err => setError(err instanceof Error ? err.message : 'Unable to load analytics'));
+  }, []);
+  const chartData = stats?.popularDishes?.map((dish:any) => ({ name: dish.name, quantity: dish.quantity })) || [];
+  return <Shell><div className="dashboard"><aside className="dashboard-nav"><div className="footer-brand"><span>S</span><strong>SAVORIA</strong></div><Link to="/dashboard" className="active"><BarChart3/>Overview</Link><Link to="/menu"><Utensils/>Menu</Link><Link to="/orders"><ShoppingBag/>Orders</Link><Link to="/reservations"><CalendarDays/>Reservations</Link></aside><section className="dashboard-main"><div className="dashboard-heading"><div><p className="eyebrow">Operations</p><h1>Good evening, team.</h1></div><span className="live-dot">Live</span></div>{error && <div className="form-error">{error}</div>}<div className="metric-grid"><article><p>Revenue</p><h2>${Number(stats?.totalRevenue || 0).toFixed(2)}</h2></article><article><p>Orders</p><h2>{stats?.totalOrders || 0}</h2></article><article><p>Average order</p><h2>${Number(stats?.averageOrderValue || 0).toFixed(2)}</h2></article><article><p>Customers</p><h2>{stats?.customers || 0}</h2></article></div><div className="dashboard-grid"><article className="chart-card"><h3>Popular dishes</h3>{chartData.length ? <ResponsiveContainer width="100%" height={260}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name" hide/><YAxis/><Tooltip/><Bar dataKey="quantity" fill="#741f35" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer> : <div className="chart-empty">No sales data yet</div>}</article><article className="recent-card"><h3>Recent orders</h3>{orders.slice(0,5).map(order => <div key={order.id}><span><b>{order.orderNumber}</b><small>{order.status.replaceAll('_',' ')}</small></span><strong>${Number(order.total).toFixed(2)}</strong></div>)}</article></div></section></div></Shell>;
+}
+
+function AppRoutes() {
+  return <Routes>
+    <Route path="/" element={<Home/>}/>
+    <Route path="/menu" element={<MenuPage/>}/>
+    <Route path="/menu/:slug" element={<Details/>}/>
+    <Route path="/about" element={<About/>}/>
+    <Route path="/contact" element={<Contact/>}/>
+    <Route path="/reservations" element={<Reservations/>}/>
+    <Route path="/login" element={<Login/>}/>
+    <Route path="/cart" element={<Cart/>}/>
+    <Route path="/checkout" element={<Protected><Checkout/></Protected>}/>
+    <Route path="/orders" element={<Protected><Orders/></Protected>}/>
+    <Route path="/dashboard" element={<Protected><Dashboard/></Protected>}/>
+    <Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes>;
+}
+
+export default function App() {
+  return <BrowserRouter><AppRoutes/></BrowserRouter>;
+}
+
