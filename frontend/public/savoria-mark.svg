@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Savoria</title>
+  <circle cx="32" cy="32" r="29" fill="#fffaf3" stroke="#741f35" stroke-width="2"/>
+  <text x="32" y="46" fill="#741f35" font-family="Georgia, serif" font-size="42" text-anchor="middle">S</text>
+</svg>
