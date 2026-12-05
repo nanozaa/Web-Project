@@ -32,16 +32,14 @@ flowchart LR
   Repo --> API
 ```
 
-The live URLs should be recorded here after deployment:
+Live production URLs:
 
 | Service | URL |
 |---|---|
-| Frontend | Not deployed yet |
-| Backend | Not deployed yet |
-| API health | Not deployed yet |
-| API docs | Not deployed yet |
-
-Replace these entries with the actual HTTPS URLs before final submission.
+| Frontend | https://savoria-website.vercel.app |
+| Backend | https://savoria-api-neon.vercel.app |
+| API health | https://savoria-api-neon.vercel.app/api/health |
+| API docs | https://savoria-api-neon.vercel.app/api/docs |
 
 ## Local setup
 
@@ -157,10 +155,10 @@ Without Stripe credentials, the API uses a local demonstration payment response 
 
 Open:
 
-- `https://YOUR-RENDER-URL/api/health`
-- `https://YOUR-RENDER-URL/api/docs`
-- `https://YOUR-VERCEL-URL`
+- `https://savoria-api-neon.vercel.app/api/health`
+- `https://savoria-api-neon.vercel.app/api/docs`
+- `https://savoria-website.vercel.app`
 
-Confirm login, menu loading, checkout, reservation creation and real-time order status updates using the demo accounts.
+The production schema is migrated, but the database has not been seeded, so demo accounts and menu records are not present. The seed script resets existing data and creates accounts with a shared demo password; do not run it against public production data without replacing it with a secure bootstrap process.
 
 Database relationships are documented in [docs/ERD.md](docs/ERD.md).
