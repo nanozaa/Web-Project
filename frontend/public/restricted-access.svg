@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Restricted access</title>
+  <rect width="64" height="64" rx="14" fill="#741f35"/>
+  <path d="M20 29v-7a12 12 0 0 1 24 0v7" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5"/>
+  <rect x="14" y="27" width="36" height="29" rx="6" fill="#fff"/>
+  <circle cx="32" cy="39" r="3" fill="#741f35"/>
+  <path d="M32 42v6" stroke="#741f35" stroke-linecap="round" stroke-width="3"/>
+</svg>
