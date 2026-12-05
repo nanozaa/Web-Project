@@ -62,8 +62,10 @@ Use Neon for PostgreSQL, Render for the backend and Vercel for the frontend.
 ### 1. Create the database
 
 1. Create a Neon PostgreSQL project.
-2. Copy the pooled connection string as `DATABASE_URL`.
-3. Add `?sslmode=require` if Neon does not include it.
+2. Use the pooled connection string as `DATABASE_URL` for the application.
+3. Use the unpooled connection string as `DATABASE_URL_UNPOOLED` for Prisma migrations.
+
+The Neon CLI writes these values to the root `.env.local`. For local backend and Prisma commands, keep the same variables in `backend/.env`; both files are ignored by Git.
 
 Apply and seed the database from a machine with access to the Neon database:
 
@@ -79,10 +81,11 @@ Run the seed command only once in production. It replaces demo restaurant data a
 
 1. Push this repository to GitHub.
 2. In Render, choose **New > Blueprint** and select `render.yaml`.
-3. Set `DATABASE_URL` to the Neon connection string.
-4. Set `CLIENT_URL` to the eventual Vercel HTTPS URL.
-5. Set unique, long values for `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`.
-6. Optionally set Stripe, Cloudinary and SMTP variables.
+3. Set `DATABASE_URL` to the Neon pooled connection string.
+4. Set `DATABASE_URL_UNPOOLED` to the Neon unpooled connection string for migrations.
+5. Set `CLIENT_URL` to the eventual Vercel HTTPS URL.
+6. Set unique, long values for `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`.
+7. Optionally set Stripe, Cloudinary and SMTP variables.
 
 The blueprint runs the migration before deployment and exposes `GET /api/health`. Record the resulting Render URL, for example `https://savoria-api.onrender.com`.
 
