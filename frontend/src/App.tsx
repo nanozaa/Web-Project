@@ -75,7 +75,14 @@ function MenuPage() {
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('');
   const [loading, setLoading] = useState(true);
-  useEffect(() => { api<{items:MenuItem[]}>(`/menu?limit=50&search=${encodeURIComponent(search)}&category=${category}&sort=${sort}`).then(d => setItems(d.items)).catch(() => setItems([])).finally(() => setLoading(false)); api<any[]>('/categories').then(setCategories).catch(() => setCategories([])); }, [search, category, sort]);
+  useEffect(() => {
+    const params = new URLSearchParams({ limit: '50' });
+    if (search.trim()) params.set('search', search.trim());
+    if (category) params.set('category', category);
+    if (sort) params.set('sort', sort);
+    api<{items:MenuItem[]}>(`/menu?${params}`).then(d => setItems(d.items)).catch(() => setItems([])).finally(() => setLoading(false));
+    api<any[]>('/categories').then(setCategories).catch(() => setCategories([]));
+  }, [search, category, sort]);
   return <Shell><div className="page-header"><p className="eyebrow">Savoria kitchen</p><h1>Our menu</h1></div><div className="menu-toolbar"><label><Search size={18}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search dishes"/></label><select value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select><select value={sort} onChange={e => setSort(e.target.value)}><option value="">Recommended</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></div>{loading ? <div className="loading">Loading menu...</div> : items.length ? <div className="dish-grid menu-grid">{items.map(item => <DishCard key={item.id} item={item}/>)}</div> : <ApiEmpty/>}</Shell>;
 }
 
