@@ -10,6 +10,9 @@ This record distinguishes checks completed against the live deployment from chec
 - Production migrations are applied and the public menu contains four categories and 15 dishes.
 - The menu API returns 15 dishes with image URLs that respond successfully. The frontend shows a local Savoria placeholder if an image later fails to load.
 - GitHub Actions and automatic Vercel production deployments from `main` have been verified.
+- Axe 4.10.3 reported no WCAG 2.0 A/AA or WCAG 2.1 A/AA violations on the live Home, Menu, Reservations, Login, or Contact pages.
+- Keyboard Tab focuses the Savoria home link with a visible 2.4px focus outline; both menu filters have accessible names.
+- Home, menu, reservation, login, and contact pages were checked at 375px, 768px, and 1440px viewport widths; no horizontal overflow was observed.
 - Card payments remain disabled because Stripe credentials are not configured. Contact email delivery remains unavailable because SMTP settings are not configured.
 
 ## Current source checks
@@ -19,10 +22,8 @@ This record distinguishes checks completed against the live deployment from chec
 - `npm run lint --workspace=frontend`: exits successfully with existing warnings for `Date.now` during render and a state update in an effect.
 - `docs/openapi.yaml` parses successfully.
 - `git diff --check` passes.
-- Axe 4.10.3 reported no WCAG 2.0 A/AA or WCAG 2.1 A/AA violations on Home, Menu, Reservations, Login, or Contact.
-- Keyboard Tab focuses the Savoria home link with a visible 2.4px focus outline.
-- Text contrast was adjusted to at least 4.76:1 on the audited light backgrounds. Automated route scans and focus checks are not a complete WCAG certification.
-- Home, menu, reservation, login, and contact pages were checked at 375px, 768px, and 1440px viewport widths; no horizontal overflow was observed.
+- The updated secondary text color `#70695f` has a minimum 4.76:1 contrast ratio against the audited light backgrounds.
+- Automated route scans and focus checks are not a complete WCAG certification.
 
 ## Outstanding evaluation checks
 
