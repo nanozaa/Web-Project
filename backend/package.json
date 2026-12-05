@@ -16,6 +16,7 @@
     "migrate:dev": "prisma migrate dev",
     "seed": "ts-node prisma/seed.ts",
     "seed:menu": "ts-node prisma/seed-menu.ts",
+    "seed:demo-users": "ts-node prisma/seed-demo-users.ts",
     "test": "jest --runInBand"
   },
   "keywords": [],

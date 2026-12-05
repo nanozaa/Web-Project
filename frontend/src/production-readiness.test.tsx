@@ -1,0 +1,81 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './App';
+import { useStore } from './store';
+
+function response(body: unknown, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+describe('production readiness flows', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useStore.setState({ user: null, accessToken: '', cart: [] });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('omits empty menu filters and sends selected filters', async () => {
+    const item = {
+      id: 'item-1',
+      name: 'Burrata & Heirloom Tomato',
+      slug: 'burrata-heirloom-tomato',
+      description: 'Burrata with tomatoes.',
+      price: 16,
+      imageUrl: 'https://example.com/dish.jpg',
+      category: { name: 'Small Plates', slug: 'small-plates' },
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      return Promise.resolve(response(url.includes('/categories') ? [{ name: 'Small Plates', slug: 'small-plates' }] : { items: [item] }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.replaceState({}, '', '/menu');
+
+    render(<App/>);
+    expect(await screen.findByRole('heading', { name: item.name })).toBeTruthy();
+
+    const menuRequests = () => fetchMock.mock.calls.map(([url]) => String(url)).filter(url => url.includes('/menu?'));
+    await waitFor(() => expect(menuRequests()[0]).toMatch(/\/menu\?limit=50$/));
+
+    const filters = screen.getAllByRole('combobox');
+    fireEvent.change(filters[0], { target: { value: 'small-plates' } });
+    fireEvent.change(filters[1], { target: { value: 'price_asc' } });
+    await waitFor(() => expect(menuRequests()).toEqual(expect.arrayContaining([
+      expect.stringMatching(/\/menu\?limit=50&category=small-plates&sort=price_asc$/),
+    ])));
+  });
+
+  it('keeps card checkout disabled when Stripe is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ cardPaymentsEnabled: false }))));
+    useStore.setState({ user: { id: 'customer-1', name: 'Customer', email: 'customer@example.com', role: 'CUSTOMER' } });
+    window.history.replaceState({}, '', '/checkout');
+
+    render(<App/>);
+    const cardOption = await screen.findByRole('radio', { name: /card payment/i });
+    expect(cardOption).toHaveProperty('disabled', true);
+    expect(screen.getAllByRole('radio')[1]).toHaveProperty('checked', true);
+  });
+
+  it('shows contact delivery failures instead of claiming the message was sent', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ message: 'Contact form is unavailable.' }, 503))));
+    window.history.replaceState({}, '', '/contact');
+
+    render(<App/>);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test Visitor' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'visitor@example.com' } });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Please share your dinner menu.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Contact form is unavailable.');
+    expect(screen.queryByText('Thank you. Your message has been sent.')).toBeNull();
+  });
+});

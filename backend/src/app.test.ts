@@ -39,6 +39,88 @@ describe('Savoria API', () => {
     expect(res.status).toBe(401);
   });
 
+  it('disables card payments when Stripe is not configured', async () => {
+    const oldSecret = process.env.STRIPE_SECRET_KEY;
+    const oldWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    try {
+      const res = await request(app).get('/api/v1/payments/config');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ cardPaymentsEnabled: false });
+    } finally {
+      if (oldSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = oldSecret;
+      if (oldWebhookSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = oldWebhookSecret;
+    }
+  });
+
+  it('does not create card orders when Stripe is unavailable', async () => {
+    const oldSecret = process.env.STRIPE_SECRET_KEY;
+    const oldWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    const createSpy = jest.spyOn(prisma.order, 'create');
+    try {
+      const token = signAccess('customer-1', RoleName.CUSTOMER);
+      const res = await request(app).post('/api/v1/orders')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ items: [{ itemId: 'menu-1', quantity: 1 }], paymentMethod: 'CARD' });
+      expect(res.status).toBe(503);
+      expect(res.body.message).toMatch(/choose cash/i);
+      expect(createSpy).not.toHaveBeenCalled();
+    } finally {
+      createSpy.mockRestore();
+      if (oldSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = oldSecret;
+      if (oldWebhookSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = oldWebhookSecret;
+    }
+  });
+
+  it('does not mark payments paid when Stripe checkout is unavailable', async () => {
+    const oldSecret = process.env.STRIPE_SECRET_KEY;
+    const oldWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    const findSpy = jest.spyOn(prisma.order, 'findUnique');
+    const updateSpy = jest.spyOn(prisma.payment, 'update');
+    try {
+      const token = signAccess('customer-1', RoleName.CUSTOMER);
+      const res = await request(app).post('/api/v1/payments/checkout-session')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ orderId: 'order-1' });
+      expect(res.status).toBe(503);
+      expect(findSpy).not.toHaveBeenCalled();
+      expect(updateSpy).not.toHaveBeenCalled();
+    } finally {
+      findSpy.mockRestore();
+      updateSpy.mockRestore();
+      if (oldSecret === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = oldSecret;
+      if (oldWebhookSecret === undefined) delete process.env.STRIPE_WEBHOOK_SECRET;
+      else process.env.STRIPE_WEBHOOK_SECRET = oldWebhookSecret;
+    }
+  });
+
+  it('does not claim contact messages were sent when SMTP is unavailable', async () => {
+    const keys = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'CONTACT_EMAIL'] as const;
+    const previous = keys.map(key => process.env[key]);
+    keys.forEach(key => delete process.env[key]);
+    try {
+      const res = await request(app).post('/api/v1/contact')
+        .send({ name: 'Test Visitor', email: 'visitor@example.com', message: 'Please share your dinner menu.' });
+      expect(res.status).toBe(503);
+      expect(res.body.message).toMatch(/unavailable/i);
+    } finally {
+      keys.forEach((key, index) => {
+        if (previous[index] === undefined) delete process.env[key];
+        else process.env[key] = previous[index];
+      });
+    }
+  });
+
   it('protects reservation creation', async () => {
     const res = await request(app).post('/api/v1/reservations').send({});
     expect(res.status).toBe(401);

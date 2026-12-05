@@ -9,11 +9,11 @@ A full-stack restaurant ordering and management system built with React, Vite, T
 - Customer, staff and administrator RBAC
 - Real-time Socket.IO order status updates
 - Reservation creation and staff/admin status management
-- Stripe payment intents and webhook handling, plus cash on delivery
+- Stripe-hosted card checkout with signed payment webhooks, plus cash on delivery
 - Database-backed analytics and Recharts dashboard
 - Server-side dashboard order search, status/date filters, and pagination
 - Scheduled, idempotent daily sales reports
-- Seeded demo accounts and realistic restaurant data
+- Local demo accounts and realistic restaurant seed data
 - Swagger/OpenAPI documentation and health endpoint
 - Automated backend API and frontend route-guard tests
 
@@ -64,13 +64,15 @@ Open `http://localhost:5173`. Swagger is available at `http://localhost:4000/api
 
 ## Demo accounts
 
-All accounts use `Password123!`:
+These shared credentials are for a disposable local development database only:
 
 | Role | Email |
 |---|---|
 | Administrator | admin@savoria.com |
 | Staff | staff@savoria.com |
 | Customer | customer@savoria.com |
+
+The production login page does not display these credentials. To create production demo roles, set unique email addresses and three different passwords of at least 20 characters in `backend/.env` using the `DEMO_*` variables, then run `npm run seed:demo-users` from `backend`. The script only creates missing accounts and never resets existing passwords. Do not commit the populated environment file.
 
 ## Quality checks
 
@@ -79,7 +81,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs backend API tests and frontend route-guard tests. The backend tests cover health, validation, authentication, RBAC, menu retrieval/filtering, order query behavior, and daily report authorization/generation.
+`npm test` runs backend API tests and frontend route-guard/readiness tests. The backend tests cover health, validation, authentication, RBAC, menu retrieval/filtering, order query behavior, and daily report authorization/generation.
 
 Project deliverables: [SRS](docs/SRS.md), [ERD](docs/ERD.md), [OpenAPI contract](docs/openapi.yaml), and [low-fidelity wireframes](docs/wireframes.md).
 
@@ -129,7 +131,7 @@ The backend exports its Express app for Vercel Functions. The Vercel Hobby plan 
 1. Create a separate Vercel project from this repository.
 2. Set the project root directory to `backend` and use the Express framework preset.
 3. Use `npm run build` as the build command; leave the output directory unset.
-4. Add `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CLIENT_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the Vercel project settings. Add Stripe or Cloudinary variables only if those features are needed.
+4. Add `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CLIENT_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the Vercel project settings. Add Stripe, SMTP, or Cloudinary variables only for the corresponding features.
 5. Apply the database migration once from `backend` with `npm run migrate`, using the ignored `backend/.env` file.
 6. Add a unique `CRON_SECRET` in Vercel's production environment variables. Vercel Cron uses it to authorize the scheduled `/api/cron/daily-sales` report job configured in `backend/vercel.json`.
 7. Copy the backend Vercel URL for the frontend configuration below.
@@ -150,13 +152,16 @@ The included `frontend/vercel.json` routes React Router paths to `index.html`.
 ### 4. Configure Stripe
 
 1. Create a Stripe test-mode API key.
-2. Set `STRIPE_SECRET_KEY` on the backend host.
-3. In Stripe, register `https://YOUR-BACKEND-URL/api/v1/payments/webhook`.
-4. Set `STRIPE_WEBHOOK_SECRET` on the backend host.
+2. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the backend host's production environment.
+3. In Stripe, register `https://YOUR-BACKEND-URL/api/v1/payments/webhook` and subscribe to `checkout.session.completed` and `checkout.session.async_payment_failed`.
 
-Without Stripe credentials, the API uses a local demonstration payment response and clearly marks the payment flow as demo mode.
+Card payments use Stripe-hosted Checkout; the signed webhook updates the payment and confirms the order. Until both Stripe keys are configured, card checkout is disabled and cash on delivery remains available. The API never marks a card payment as paid without a verified Stripe webhook.
 
-### 5. Verify production
+### 5. Configure the contact form
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `CONTACT_EMAIL` on the backend host. The form returns an explicit unavailable message until all five values are present; it does not claim delivery when email is not configured.
+
+### 6. Verify production
 
 Open:
 
@@ -164,6 +169,6 @@ Open:
 - `https://savoria-api-neon.vercel.app/api/docs`
 - `https://savoria-website.vercel.app`
 
-The production schema is migrated, but the database has not been seeded, so demo accounts and menu records are not present. The seed script resets existing data and creates accounts with a shared demo password; do not run it against public production data without replacing it with a secure bootstrap process.
+The production schema is migrated and the public menu is populated. Production demo accounts are not created by default. Use the non-destructive `seed:demo-users` script with unique credentials if evaluator accounts are required; never run the full destructive `npm run seed` script against production.
 
 Database relationships are documented in [docs/ERD.md](docs/ERD.md).

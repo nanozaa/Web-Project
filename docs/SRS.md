@@ -33,7 +33,7 @@ Authorization is enforced by backend middleware; frontend route guards are a usa
 - **FR-07:** A customer can create an order from available menu items. Prices and totals are calculated from database records.
 - **FR-08:** A customer can view paginated orders filtered by status, date range, order number, or customer name/email where authorized.
 - **FR-09:** Staff and administrators can update order status. Connected local clients receive status updates over Socket.IO; hosted clients refresh order status periodically.
-- **FR-10:** A customer can pay by cash or use Stripe payment intents and webhooks to update payment status.
+- **FR-10:** A customer can pay by cash or complete hosted Stripe Checkout. Only a verified Stripe webhook can mark a card payment as paid and confirm its order.
 
 ### Reservations, reviews, and analytics
 
@@ -53,13 +53,14 @@ Authorization is enforced by backend middleware; frontend route guards are a usa
 
 PostgreSQL is the system of record. Prisma migrations define the schema. The relational model contains Role, User, RefreshToken, Address, MenuCategory, MenuItem, Order, OrderItem, Payment, Reservation, Review, Notification, and DailySalesReport. Foreign keys, unique constraints, indexes, and delete behavior are documented in [ERD.md](./ERD.md) and implemented in `backend/prisma/schema.prisma`.
 
-Seed data is for development and demonstrations only. The seed script deletes existing application data before inserting demo accounts and sample orders; do not run it against production data unless resetting that data is intentional.
+The full seed script deletes existing application data before inserting local demo accounts and sample orders; do not run it against production data. Production demo roles can be created with unique credentials using the non-destructive `seed:demo-users` script.
 
 ## 5. External interfaces
 
 - React single-page web client communicating with `/api/v1`.
 - PostgreSQL through Prisma.
-- Stripe payment intents and signed webhooks, when Stripe keys are configured.
+- Stripe-hosted Checkout and signed webhooks, when Stripe keys are configured.
+- SMTP-backed contact messages, when mail settings are configured.
 - Socket.IO for local order-status updates; hosted serverless deployments use polling.
 - Vercel Cron calls the authenticated `/api/cron/daily-sales` endpoint once daily.
 
@@ -76,4 +77,4 @@ See [openapi.yaml](./openapi.yaml) for request, response, parameter, and authori
 
 ## 7. Acceptance criteria
 
-The project is ready for final evaluation when all requirements above have been demonstrated using a deployed HTTPS frontend, backend, and managed database; the migrations have been applied; the CI suite passes; the three demo roles work; the API contract and architecture deliverables are complete; and accessibility/responsive checks are recorded in the final report.
+The project is ready for final evaluation when all requirements above have been demonstrated using a deployed HTTPS frontend, backend, and managed database; the migrations have been applied; the CI suite passes; the customer, staff, and administrator flows have been demonstrated with non-default credentials; Stripe test checkout and webhooks have been verified; the API contract and architecture deliverables are complete; and accessibility/responsive checks are recorded in [verification.md](./verification.md).

@@ -6,6 +6,16 @@ import { categoryData, dishData } from './seed-data';
 const prisma = new PrismaClient();
 
 async function main() {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error('DATABASE_URL must be configured before seeding');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('The destructive seed is disabled in production; use seed:menu or seed:demo-users');
+  }
+  const databaseHost = new URL(databaseUrl).hostname;
+  if (!['localhost', '127.0.0.1', '::1'].includes(databaseHost) && process.env.ALLOW_DESTRUCTIVE_SEED !== 'true') {
+    throw new Error('Refusing to delete records from a remote database without ALLOW_DESTRUCTIVE_SEED=true');
+  }
+
   await prisma.notification.deleteMany();
   await prisma.review.deleteMany();
   await prisma.reservation.deleteMany();

@@ -4,10 +4,11 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
+import nodemailer from 'nodemailer';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { PrismaClient, RoleName, OrderStatus, PaymentMethod, ReservationStatus } from '@prisma/client';
+import { PrismaClient, RoleName, OrderStatus, PaymentMethod, PaymentStatus, ReservationStatus } from '@prisma/client';
 import swaggerUi from 'swagger-ui-express';
 import type { Server as SocketServer } from 'socket.io';
 
@@ -89,8 +90,10 @@ const openApi = {
       post: { tags: ['Orders'], summary: 'Place an order', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['items', 'paymentMethod'], properties: { items: { type: 'array', minItems: 1, items: { type: 'object', required: ['itemId', 'quantity'], properties: { itemId: { type: 'string' }, quantity: { type: 'integer', minimum: 1 } } } }, addressId: { type: 'string' }, paymentMethod: { type: 'string', enum: ['CARD', 'CASH'] }, notes: { type: 'string' } } } } } }, responses: { '201': { description: 'Order created.' }, '400': { description: 'Invalid order or unavailable item.' }, '401': { description: 'Authentication required.' } } },
     },
     '/api/v1/orders/{id}/status': { patch: { tags: ['Orders'], summary: 'Change order status (STAFF or ADMIN)', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: Object.values(OrderStatus) } } } } } }, responses: { '200': { description: 'Order updated; local Socket.IO clients are notified.' }, '403': { description: 'Insufficient permissions.' } } } },
-    '/api/v1/payments/intent': { post: { tags: ['Payments'], summary: 'Create a Stripe payment intent', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['orderId'], properties: { orderId: { type: 'string' } } } } } }, responses: { '200': { description: 'Stripe client secret or explicitly marked demo result.' }, '404': { description: 'Order not found.' } } } },
+    '/api/v1/payments/config': { get: { tags: ['Payments'], summary: 'Report whether card payments are configured', security: [], responses: { '200': { description: 'Card payment availability.' } } } },
+    '/api/v1/payments/checkout-session': { post: { tags: ['Payments'], summary: 'Create a hosted Stripe Checkout session for an order', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['orderId'], properties: { orderId: { type: 'string' } } } } } }, responses: { '200': { description: 'Stripe Checkout URL.' }, '404': { description: 'Order not found.' }, '409': { description: 'Order is not awaiting card payment.' }, '503': { description: 'Card payments are not configured.' } } } },
     '/api/v1/payments/webhook': { post: { tags: ['Payments'], summary: 'Accept a Stripe-signed webhook', security: [], parameters: [{ name: 'Stripe-Signature', in: 'header', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Event accepted.' }, '400': { description: 'Invalid signature.' }, '503': { description: 'Stripe is not configured.' } } } },
+    '/api/v1/contact': { post: { tags: ['Contact'], summary: 'Send a validated contact message by email', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'email', 'message'], properties: { name: { type: 'string', minLength: 2, maxLength: 100 }, email: { type: 'string', format: 'email', maxLength: 254 }, message: { type: 'string', minLength: 10, maxLength: 3000 } } } } } }, responses: { '202': { description: 'Message sent.' }, '400': { description: 'Invalid message.' }, '429': { description: 'Rate limit exceeded.' }, '503': { description: 'Email service is not configured.' } } } },
     '/api/v1/reservations': {
       get: { tags: ['Reservations'], summary: 'List caller reservations or all for staff/admin', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Reservations ordered by date.' } } },
       post: { tags: ['Reservations'], summary: 'Request a table reservation', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['date', 'time', 'guests'], properties: { date: { type: 'string', format: 'date-time' }, time: { type: 'string', pattern: String.raw`^\d{2}:\d{2}$` }, guests: { type: 'integer', minimum: 1, maximum: 20 }, specialNotes: { type: 'string' } } } } } }, responses: { '201': { description: 'Reservation requested.' }, '409': { description: 'Time slot is fully booked.' } } },
@@ -146,24 +149,52 @@ export function createApp() {
   const app = express();
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
-  app.post('/api/v1/payments/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  app.post('/api/v1/payments/webhook', express.raw({ type: 'application/json' }), async (req, res, next) => {
     if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) return res.status(503).json({ message: 'Stripe webhook not configured' });
+    const signature = req.get('stripe-signature');
+    if (!signature) return res.status(400).json({ message: 'Stripe-Signature header missing' });
+    const Stripe = (await import('stripe')).default;
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    let event;
     try {
-      const Stripe = (await import('stripe')).default;
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-      const event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'] as string, process.env.STRIPE_WEBHOOK_SECRET);
-      if (event.type === 'payment_intent.succeeded') {
-        const intent = event.data.object as { id: string };
-        await prisma.payment.updateMany({ where: { stripePaymentIntentId: intent.id }, data: { status: 'PAID', transactionRef: intent.id } });
-      }
-      if (event.type === 'payment_intent.payment_failed') {
-        const intent = event.data.object as { id: string };
-        await prisma.payment.updateMany({ where: { stripePaymentIntentId: intent.id }, data: { status: 'FAILED' } });
+      event = stripe.webhooks.constructEvent(req.body, signature, process.env.STRIPE_WEBHOOK_SECRET);
+    } catch {
+      return res.status(400).json({ message: 'Invalid Stripe webhook signature' });
+    }
+    try {
+      if (event.type === 'checkout.session.completed' && event.data.object.payment_status === 'paid') {
+        const session = event.data.object;
+        const orderId = session.metadata?.orderId;
+        if (orderId) {
+          const transactionRef = typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : session.payment_intent?.id || session.id;
+          await prisma.$transaction(async tx => {
+            const result = await tx.payment.updateMany({
+              where: { orderId, method: PaymentMethod.CARD, status: PaymentStatus.PENDING },
+              data: { status: PaymentStatus.PAID, transactionRef },
+            });
+            if (result.count) {
+              await tx.order.updateMany({ where: { id: orderId, status: OrderStatus.PENDING }, data: { status: OrderStatus.CONFIRMED } });
+            }
+          });
+        }
+      } else if (event.type === 'checkout.session.async_payment_failed') {
+        const orderId = event.data.object.metadata?.orderId;
+        if (orderId) {
+          await prisma.$transaction(async tx => {
+            const result = await tx.payment.updateMany({
+              where: { orderId, method: PaymentMethod.CARD, status: PaymentStatus.PENDING },
+              data: { status: PaymentStatus.FAILED },
+            });
+            if (result.count) {
+              await tx.order.updateMany({ where: { id: orderId, status: OrderStatus.PENDING }, data: { status: OrderStatus.CANCELLED } });
+            }
+          });
+        }
       }
       res.json({ received: true });
-    } catch {
-      res.status(400).json({ message: 'Invalid Stripe webhook signature' });
-    }
+    } catch (error) { next(error); }
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
@@ -265,6 +296,47 @@ export function createApp() {
     try { res.json(await prisma.menuCategory.findMany({ include: { _count: { select: { items: true } } }, orderBy: { name: 'asc' } })); } catch (error) { next(error); }
   });
 
+  router.get('/payments/config', (_req, res) => {
+    res.json({ cardPaymentsEnabled: Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET) });
+  });
+
+  router.post('/contact', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-7',
+    message: { message: 'Too many contact messages. Please try again later.' },
+  }), async (req, res, next) => {
+    try {
+      const body = z.object({
+        name: z.string().trim().min(2).max(100),
+        email: z.string().trim().email().max(254),
+        message: z.string().trim().min(10).max(3000),
+      }).parse(req.body);
+      const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, CONTACT_EMAIL } = process.env;
+      if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS || !CONTACT_EMAIL) {
+        return res.status(503).json({ message: 'Contact form is unavailable. Please call the restaurant instead.' });
+      }
+      const port = Number(SMTP_PORT);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return res.status(503).json({ message: 'Contact service is misconfigured. Please call the restaurant instead.' });
+      }
+      const transporter = nodemailer.createTransport({
+        host: SMTP_HOST,
+        port,
+        secure: port === 465,
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
+      });
+      await transporter.sendMail({
+        from: SMTP_USER,
+        to: CONTACT_EMAIL,
+        replyTo: body.email,
+        subject: 'Savoria website contact message',
+        text: `From: ${body.name} <${body.email}>\n\n${body.message}`,
+      });
+      res.status(202).json({ message: 'Message sent' });
+    } catch (error) { next(error); }
+  });
+
   router.get('/menu', async (req, res, next) => {
     try {
       const query = menuQuerySchema.parse(req.query);
@@ -311,6 +383,9 @@ export function createApp() {
   router.post('/orders', requireAuth, async (req: AuthRequest, res, next) => {
     try {
       const body = z.object({ items: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive(), options: z.any().optional() })).min(1), addressId: z.string().optional(), paymentMethod: z.enum(['CARD', 'CASH']), notes: z.string().optional() }).parse(req.body);
+      if (body.paymentMethod === 'CARD' && (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET)) {
+        return res.status(503).json({ message: 'Card payments are unavailable. Choose cash on delivery.' });
+      }
       const dbItems = await prisma.menuItem.findMany({ where: { id: { in: body.items.map(i => i.itemId) }, available: true } });
       if (dbItems.length !== body.items.length) return res.status(400).json({ message: 'One or more items are unavailable' });
       const subtotal = dbItems.reduce((sum, item) => sum + Number(item.price) * body.items.find(i => i.itemId === item.id)!.quantity, 0);
@@ -327,20 +402,59 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
-  router.post('/payments/intent', requireAuth, async (req: AuthRequest, res, next) => {
+  router.post('/payments/checkout-session', requireAuth, async (req: AuthRequest, res, next) => {
     try {
       const body = z.object({ orderId: z.string() }).parse(req.body);
-      const order = await prisma.order.findUnique({ where: { id: body.orderId }, include: { payment: true } });
+      if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
+        return res.status(503).json({ message: 'Card payments are not configured' });
+      }
+      const order = await prisma.order.findUnique({ where: { id: body.orderId }, include: { payment: true, items: true } });
       if (!order || (order.userId !== req.user!.id && req.user!.role === RoleName.CUSTOMER)) return res.status(404).json({ message: 'Order not found' });
-      if (!process.env.STRIPE_SECRET_KEY) {
-        await prisma.payment.update({ where: { orderId: order.id }, data: { status: 'PAID', transactionRef: `demo-${order.orderNumber}` } });
-        return res.json({ demo: true, clientSecret: null, status: 'PAID' });
+      if (!order.payment || order.payment.method !== PaymentMethod.CARD || order.payment.status !== PaymentStatus.PENDING) {
+        return res.status(409).json({ message: 'Order is not awaiting card payment' });
       }
       const Stripe = (await import('stripe')).default;
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-      const intent = await stripe.paymentIntents.create({ amount: Math.round(Number(order.total) * 100), currency: 'usd', metadata: { orderId: order.id } });
-      await prisma.payment.update({ where: { orderId: order.id }, data: { stripePaymentIntentId: intent.id, status: 'PENDING' } });
-      res.json({ clientSecret: intent.client_secret });
+      if (order.payment.transactionRef?.startsWith('cs_')) {
+        const existingSession = await stripe.checkout.sessions.retrieve(order.payment.transactionRef);
+        if (existingSession.status === 'open' && existingSession.url) return res.json({ url: existingSession.url });
+        if (existingSession.status === 'complete') return res.status(409).json({ message: 'This order has already been submitted for payment' });
+      }
+      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+      const successUrl = new URL('/orders', clientUrl);
+      successUrl.searchParams.set('payment', 'success');
+      successUrl.searchParams.set('orderId', order.id);
+      const cancelUrl = new URL('/checkout', clientUrl);
+      cancelUrl.searchParams.set('payment', 'cancelled');
+      cancelUrl.searchParams.set('orderId', order.id);
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        line_items: [
+          ...order.items.map(item => ({
+            price_data: {
+              currency: 'usd',
+              product_data: { name: item.name },
+              unit_amount: Math.round(Number(item.unitPrice) * 100),
+            },
+            quantity: item.quantity,
+          })),
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: { name: 'Delivery' },
+              unit_amount: Math.round(Number(order.deliveryFee) * 100),
+            },
+            quantity: 1,
+          },
+        ],
+        success_url: successUrl.toString(),
+        cancel_url: cancelUrl.toString(),
+        metadata: { orderId: order.id },
+        payment_intent_data: { metadata: { orderId: order.id } },
+      });
+      if (!session.url) return res.status(502).json({ message: 'Stripe did not return a checkout URL' });
+      await prisma.payment.update({ where: { orderId: order.id }, data: { transactionRef: session.id } });
+      res.json({ url: session.url });
     } catch (error) { next(error); }
   });
 
