@@ -162,13 +162,31 @@ function Reservations() {
 function Orders() {
   const [orders, setOrders] = useState<any[]>([]);
   useEffect(() => {
-    const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000');
-    api<{items:any[]}>('/orders').then(d => {
-      setOrders(d.items);
-      d.items.forEach(order => socket.emit('join-order', order.id));
-    }).catch(() => setOrders([]));
-    socket.on('order-status', (update: {orderId:string;status:string}) => setOrders(current => current.map(order => order.id === update.orderId ? {...order, status: update.status} : order)));
-    return () => { socket.disconnect(); };
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:4000' : undefined);
+    const socket = socketUrl ? io(socketUrl) : undefined;
+    let active = true;
+    let loaded = false;
+    const refreshOrders = async () => {
+      try {
+        const data = await api<{items:any[]}>('/orders');
+        if (!active) return;
+        setOrders(data.items);
+        if (!loaded) data.items.forEach(order => socket?.emit('join-order', order.id));
+        loaded = true;
+      } catch {
+        if (active && !loaded) setOrders([]);
+      }
+    };
+    const onStatus = (update: {orderId:string;status:string}) => setOrders(current => current.map(order => order.id === update.orderId ? {...order, status: update.status} : order));
+    socket?.on('order-status', onStatus);
+    void refreshOrders();
+    const refreshInterval = window.setInterval(() => void refreshOrders(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+      socket?.off('order-status', onStatus);
+      socket?.disconnect();
+    };
   }, []);
   return <Shell><div className="page-header"><p className="eyebrow">Your account</p><h1>Order tracking</h1></div>{orders.length ? <div className="order-list">{orders.map(order => <article className="order-card" key={order.id}><div><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></div><div className="status-pill">{order.status.replaceAll('_',' ')}</div><strong>${Number(order.total).toFixed(2)}</strong></article>)}</div> : <div className="empty"><Clock3/><h3>No orders yet</h3><Link className="primary" to="/menu">Order from the menu</Link></div>}</Shell>;
 }

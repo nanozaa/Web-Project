@@ -57,7 +57,7 @@ The backend suite contains 16 automated tests covering health, validation, authe
 
 ## Production deployment
 
-Use Neon for PostgreSQL, Render for the backend and Vercel for the frontend.
+Use Neon for PostgreSQL and Vercel for the frontend. The backend can run on Render or as a Vercel Express Function.
 
 ### 1. Create the database
 
@@ -89,23 +89,36 @@ Run the seed command only once in production. It replaces demo restaurant data a
 
 The blueprint runs the migration before deployment and exposes `GET /api/health`. Record the resulting Render URL, for example `https://savoria-api.onrender.com`.
 
+### Alternative: deploy the backend to Vercel without a card
+
+The backend exports its Express app for Vercel Functions. The Vercel Hobby plan is free; functions scale on demand instead of running as a persistent server.
+
+1. Create a separate Vercel project from this repository.
+2. Set the project root directory to `backend` and use the Express framework preset.
+3. Use `npm run build` as the build command; leave the output directory unset.
+4. Add `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CLIENT_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the Vercel project settings. Add Stripe or Cloudinary variables only if those features are needed.
+5. Apply the database migration once from `backend` with `npm run migrate`, using the ignored `backend/.env` file.
+6. Copy the backend Vercel URL for the frontend configuration below.
+
+Vercel Functions do not share in-memory Socket.IO rooms between instances. The order page therefore polls for status changes every 15 seconds on hosted deployments; local development can still use Socket.IO. The in-process daily cron task runs only with the local server.
+
 ### 3. Deploy the frontend to Vercel
 
 1. Import the GitHub repository in Vercel.
 2. Set the project root directory to `frontend`.
-3. Set `VITE_API_URL=https://YOUR-RENDER-URL/api/v1`.
-4. Set `VITE_SOCKET_URL=https://YOUR-RENDER-URL`.
+3. Set `VITE_API_URL=https://YOUR-BACKEND-URL/api/v1` (Render or Vercel).
+4. Set `VITE_SOCKET_URL` only when using the Render backend; leave it unset for the Vercel backend.
 5. Deploy.
-6. Copy the Vercel URL, update Render's `CLIENT_URL`, and redeploy the Render service.
+6. Copy the frontend URL and set it as `CLIENT_URL` on the backend host, then redeploy.
 
 The included `frontend/vercel.json` routes React Router paths to `index.html`.
 
 ### 4. Configure Stripe
 
 1. Create a Stripe test-mode API key.
-2. Set `STRIPE_SECRET_KEY` on Render.
-3. In Stripe, register `https://YOUR-RENDER-URL/api/v1/payments/webhook`.
-4. Set `STRIPE_WEBHOOK_SECRET` on Render.
+2. Set `STRIPE_SECRET_KEY` on the backend host.
+3. In Stripe, register `https://YOUR-BACKEND-URL/api/v1/payments/webhook`.
+4. Set `STRIPE_WEBHOOK_SECRET` on the backend host.
 
 Without Stripe credentials, the API uses a local demonstration payment response and clearly marks the payment flow as demo mode.
 
