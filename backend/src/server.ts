@@ -1,10 +1,9 @@
 import 'dotenv/config';
 import http from 'http';
 import { Server } from 'socket.io';
-import { createApp, setSocketServer } from './app';
+import app, { setSocketServer } from './app';
 
 const port = Number(process.env.PORT) || 4000;
-const app = createApp();
 export default app;
 
 if (!process.env.VERCEL) {
