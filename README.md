@@ -95,15 +95,20 @@ Use Neon for PostgreSQL and Vercel for the frontend. The backend can run on Rend
 
 The Neon CLI writes these values to the root `.env.local`. For local backend and Prisma commands, keep the same variables in `backend/.env`; both files are ignored by Git.
 
-Apply and seed the database from a machine with access to the Neon database:
+Apply the database migrations from a machine with access to Neon:
 
 ```bash
 cd backend
-npx prisma migrate deploy
-npm run seed
+npm run migrate
 ```
 
-Run the seed command only once in production. It replaces demo restaurant data and users.
+To populate the production menu without changing existing data or creating demo accounts, run:
+
+```bash
+npm run seed:menu
+```
+
+This command is safe to rerun. The full `npm run seed` script is for disposable development databases only; it deletes existing records and creates demo accounts with a shared password.
 
 ### 2. Deploy the backend to Render
 
