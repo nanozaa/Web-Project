@@ -1,0 +1,459 @@
+openapi: 3.1.0
+info:
+  title: Savoria Restaurant API
+  version: 1.1.0
+  description: Versioned REST API for customer ordering and restaurant operations.
+servers:
+  - url: https://YOUR-BACKEND-URL
+    description: Replace with the deployed backend origin.
+tags:
+  - name: Health
+  - name: Authentication
+  - name: Menu
+  - name: Orders
+  - name: Payments
+  - name: Reservations
+  - name: Reviews
+  - name: Analytics
+  - name: Scheduled jobs
+security:
+  - bearerAuth: []
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      security: []
+      summary: Check API health
+      responses:
+        "200":
+          description: API is responding.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, timestamp]
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string }
+                  timestamp: { type: string, format: date-time }
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Register a customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, minLength: 2 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: Email is already registered. }
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Sign in and issue access/refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 1 }
+      responses:
+        "200": { description: Access token and user profile returned; refresh token is an HTTP-only cookie. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { description: Invalid credentials. }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Rotate the refresh token and issue a new access token
+      responses:
+        "200": { description: New access token returned and refresh cookie rotated. }
+        "401": { description: Refresh cookie is missing, invalid, expired, or revoked. }
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current refresh token
+      responses:
+        "204": { description: Signed out. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/categories:
+    get:
+      tags: [Menu]
+      security: []
+      summary: List menu categories
+      responses:
+        "200": { description: Categories with item counts. }
+  /api/v1/menu:
+    get:
+      tags: [Menu]
+      security: []
+      summary: Search, filter, sort, and paginate available menu items
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: minPrice
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: maxPrice
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [price_asc, price_desc] }
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedMenu" }
+    post:
+      tags: [Menu]
+      summary: Create a menu item (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MenuItemInput" }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/menu/{menuItemKey}:
+    patch:
+      tags: [Menu]
+      summary: Update a menu item (STAFF or ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/MenuItemKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MenuItemUpdate" }
+      responses:
+        "200": { description: Updated menu item. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [Menu]
+      summary: Delete a menu item (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/MenuItemKey"
+      responses:
+        "204": { description: Deleted. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    get:
+      tags: [Menu]
+      security: []
+      summary: Get a menu item and reviews by slug (use the slug as menuItemKey)
+      parameters:
+        - $ref: "#/components/parameters/MenuItemKey"
+      responses:
+        "200": { description: Menu item detail. }
+        "404": { description: Menu item not found. }
+  /api/v1/orders:
+    get:
+      tags: [Orders]
+      summary: List the caller's orders or all orders for staff/admin
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/OrderStatus" }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: from
+          in: query
+          description: Inclusive UTC date.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Inclusive UTC date.
+          schema: { type: string, format: date }
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedOrders" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Orders]
+      summary: Place an order (authenticated customer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, paymentMethod]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [itemId, quantity]
+                    properties:
+                      itemId: { type: string }
+                      quantity: { type: integer, minimum: 1 }
+                      options: { type: object }
+                addressId: { type: string }
+                paymentMethod: { type: string, enum: [CARD, CASH] }
+                notes: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/orders/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Change order status (STAFF or ADMIN)
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/OrderStatus" }
+      responses:
+        "200": { description: Updated order; local Socket.IO clients are notified. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/payments/intent:
+    post:
+      tags: [Payments]
+      summary: Create a Stripe payment intent for an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId: { type: string }
+      responses:
+        "200": { description: Stripe client secret or explicitly marked demo payment result. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Order not found or not owned by the caller. }
+  /api/v1/payments/webhook:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Accept a Stripe-signed payment webhook
+      description: Requires the Stripe-Signature header and STRIPE_WEBHOOK_SECRET configuration.
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Event accepted. }
+        "400": { description: Signature invalid. }
+        "503": { description: Stripe webhook is not configured. }
+  /api/v1/reservations:
+    get:
+      tags: [Reservations]
+      summary: List caller reservations or all reservations for staff/admin
+      responses:
+        "200": { description: Reservations ordered by date. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Reservations]
+      summary: Request a table reservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, time, guests]
+              properties:
+                date: { type: string, format: date-time }
+                time: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+                guests: { type: integer, minimum: 1, maximum: 20 }
+                specialNotes: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: Reservation slot is fully booked. }
+  /api/v1/reservations/{id}/status:
+    patch:
+      tags: [Reservations]
+      summary: Update reservation status (STAFF or ADMIN)
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [PENDING, CONFIRMED, CANCELLED, COMPLETED] }
+      responses:
+        "200": { description: Updated reservation. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/reviews:
+    post:
+      tags: [Reviews]
+      summary: Create or update a review for a menu item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId, rating, comment]
+              properties:
+                itemId: { type: string }
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/analytics:
+    get:
+      tags: [Analytics]
+      summary: Get operational metrics (STAFF or ADMIN)
+      responses:
+        "200": { description: Revenue, orders, average order value, customers, and popular dishes. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/analytics/daily-reports:
+    get:
+      tags: [Analytics]
+      summary: List persisted daily reports (STAFF or ADMIN)
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: Paginated daily reports. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/cron/daily-sales:
+    get:
+      tags: [Scheduled jobs]
+      security: []
+      summary: Generate or refresh the previous UTC day's sales report
+      description: "Called by Vercel Cron. Requires Authorization: Bearer CRON_SECRET."
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Persisted daily report. }
+        "401": { description: Cron authorization is invalid. }
+        "503": { description: CRON_SECRET is not configured. }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    MenuItemKey:
+      name: menuItemKey
+      in: path
+      required: true
+      description: Use the menu item slug for GET and its ID for PATCH/DELETE.
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, PREPARING, READY, OUT_FOR_DELIVERY, DELIVERED, CANCELLED]
+    MenuItemInput:
+      type: object
+      required: [categoryId, name, slug, description, price, imageUrl]
+      properties:
+        categoryId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        price: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        imageUrl: { type: string, format: uri }
+        available: { type: boolean }
+        featured: { type: boolean }
+        ingredients: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+        allergens: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+    MenuItemUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        categoryId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        price: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        imageUrl: { type: string, format: uri }
+        available: { type: boolean }
+        featured: { type: boolean }
+        ingredients: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+        allergens: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
+  responses:
+    Created:
+      description: Resource created.
+    BadRequest:
+      description: Invalid request data.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors: { type: array, items: { type: object } }
+    Unauthorized:
+      description: Authentication is required or invalid.
+    Forbidden:
+      description: Caller does not have permission for this action.
+    PaginatedMenu:
+      description: Menu result with pagination metadata.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: { type: array, items: { type: object } }
+              page: { type: integer }
+              limit: { type: integer }
+              total: { type: integer }
+              pages: { type: integer }
+    PaginatedOrders:
+      description: Order result with pagination metadata.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: { type: array, items: { type: object } }
+              page: { type: integer }
+              limit: { type: integer }
+              total: { type: integer }
+              pages: { type: integer }

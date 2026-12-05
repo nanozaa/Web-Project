@@ -215,3 +215,12 @@ model Notification {
   createdAt DateTime @default(now())
   @@index([userId, read])
 }
+
+model DailySalesReport {
+  id            String   @id @default(cuid())
+  reportDate    DateTime @unique @db.Date
+  totalOrders   Int
+  totalRevenue  Decimal  @db.Decimal(12, 2)
+  popularDishes Json
+  generatedAt   DateTime @updatedAt
+}

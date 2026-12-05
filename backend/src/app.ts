@@ -17,8 +17,19 @@ export function setSocketServer(server: SocketServer) { socketServer = server; }
 
 export type AuthRequest = Request & { user?: { id: string; role: RoleName } };
 
-const accessSecret = process.env.JWT_ACCESS_SECRET || 'development-access-secret-change-me';
-const refreshSecret = process.env.JWT_REFRESH_SECRET || 'development-refresh-secret-change-me';
+export function getJwtSecrets(env: NodeJS.ProcessEnv = process.env) {
+  const access = env.JWT_ACCESS_SECRET;
+  const refresh = env.JWT_REFRESH_SECRET;
+  if (env.NODE_ENV === 'production' && (!access || access.length < 32 || !refresh || refresh.length < 32)) {
+    throw new Error('Production requires JWT_ACCESS_SECRET and JWT_REFRESH_SECRET of at least 32 characters');
+  }
+  return {
+    access: access || 'development-access-secret-change-me',
+    refresh: refresh || 'development-refresh-secret-change-me',
+  };
+}
+
+const { access: accessSecret, refresh: refreshSecret } = getJwtSecrets();
 
 export function signAccess(userId: string, role: RoleName) {
   return jwt.sign({ sub: userId, role }, accessSecret, { expiresIn: '15m' });
@@ -49,17 +60,87 @@ export function requireRole(...roles: RoleName[]) {
 }
 
 const openApi = {
-  openapi: '3.0.3',
-  info: { title: 'Savoria Restaurant API', version: '1.0.0' },
-  servers: [{ url: '/api/v1' }],
+  openapi: '3.1.0',
+  info: { title: 'Savoria Restaurant API', version: '1.1.0', description: 'REST API for customer ordering and restaurant operations.' },
+  servers: [{ url: '/' }],
+  tags: [
+    { name: 'Health' }, { name: 'Authentication' }, { name: 'Menu' }, { name: 'Orders' },
+    { name: 'Payments' }, { name: 'Reservations' }, { name: 'Reviews' }, { name: 'Analytics' },
+  ],
   paths: {
-    '/health': { get: { summary: 'API health' } },
-    '/auth/login': { post: { summary: 'Login' } },
-    '/menu': { get: { summary: 'List menu items' } },
-    '/orders': { get: { summary: 'List orders' }, post: { summary: 'Create order' } },
-    '/reservations': { get: { summary: 'List reservations' }, post: { summary: 'Create reservation' } },
+    '/api/health': { get: { tags: ['Health'], summary: 'Check API health', security: [], responses: { '200': { description: 'API is responding.' } } } },
+    '/api/v1/auth/register': { post: { tags: ['Authentication'], summary: 'Register a customer account', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'email', 'password'], properties: { name: { type: 'string', minLength: 2 }, email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 8 } } } } } }, responses: { '201': { description: 'Customer account created.' }, '400': { description: 'Invalid input.' }, '409': { description: 'Email is already registered.' } } } },
+    '/api/v1/auth/login': { post: { tags: ['Authentication'], summary: 'Sign in and issue tokens', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string' } } } } } }, responses: { '200': { description: 'Access token returned; refresh token is an HTTP-only cookie.' }, '401': { description: 'Invalid credentials.' } } } },
+    '/api/v1/auth/refresh': { post: { tags: ['Authentication'], summary: 'Rotate refresh token', security: [], responses: { '200': { description: 'Access token returned and refresh cookie rotated.' }, '401': { description: 'Refresh cookie is missing, invalid, expired, or revoked.' } } } },
+    '/api/v1/auth/logout': { post: { tags: ['Authentication'], summary: 'Revoke the current refresh token', responses: { '204': { description: 'Signed out.' }, '401': { description: 'Authentication required.' } } } },
+    '/api/v1/categories': { get: { tags: ['Menu'], summary: 'List categories with item counts', security: [], responses: { '200': { description: 'Category list.' } } } },
+    '/api/v1/menu': {
+      get: { tags: ['Menu'], summary: 'Search, filter, sort, and paginate menu items', security: [], parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'search', in: 'query', schema: { type: 'string' } }, { name: 'category', in: 'query', schema: { type: 'string' } }, { name: 'minPrice', in: 'query', schema: { type: 'number', minimum: 0 } }, { name: 'maxPrice', in: 'query', schema: { type: 'number', minimum: 0 } }, { name: 'sort', in: 'query', schema: { type: 'string', enum: ['price_asc', 'price_desc'] } }], responses: { '200': { description: 'Paginated matching menu items.' } } },
+      post: { tags: ['Menu'], summary: 'Create a menu item (ADMIN)', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Menu item created.' }, '400': { description: 'Invalid input.' }, '403': { description: 'Administrator role required.' } } },
+    },
+    '/api/v1/menu/{menuItemKey}': {
+      parameters: [{ name: 'menuItemKey', in: 'path', required: true, description: 'Use the menu item slug for GET and its ID for PATCH/DELETE.', schema: { type: 'string' } }],
+      get: { tags: ['Menu'], summary: 'Get an item by slug with reviews', security: [], responses: { '200': { description: 'Menu item detail.' }, '404': { description: 'Menu item not found.' } } },
+      patch: { tags: ['Menu'], summary: 'Update a menu item (STAFF or ADMIN)', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, description: 'One or more validated menu item fields.' } } } }, responses: { '200': { description: 'Menu item updated.' }, '400': { description: 'Invalid input.' }, '403': { description: 'Insufficient permissions.' } } },
+      delete: { tags: ['Menu'], summary: 'Delete a menu item (ADMIN)', security: [{ bearerAuth: [] }], responses: { '204': { description: 'Menu item deleted.' }, '403': { description: 'Insufficient permissions.' } } },
+    },
+    '/api/v1/orders': {
+      get: { tags: ['Orders'], summary: 'List caller orders or all orders for staff/admin', security: [{ bearerAuth: [] }], parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'status', in: 'query', schema: { type: 'string', enum: Object.values(OrderStatus) } }, { name: 'search', in: 'query', schema: { type: 'string', maxLength: 100 } }, { name: 'from', in: 'query', description: 'Inclusive UTC date.', schema: { type: 'string', format: 'date' } }, { name: 'to', in: 'query', description: 'Inclusive UTC date.', schema: { type: 'string', format: 'date' } }], responses: { '200': { description: 'Paginated filtered orders.' }, '400': { description: 'Invalid filters.' }, '401': { description: 'Authentication required.' } } },
+      post: { tags: ['Orders'], summary: 'Place an order', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['items', 'paymentMethod'], properties: { items: { type: 'array', minItems: 1, items: { type: 'object', required: ['itemId', 'quantity'], properties: { itemId: { type: 'string' }, quantity: { type: 'integer', minimum: 1 } } } }, addressId: { type: 'string' }, paymentMethod: { type: 'string', enum: ['CARD', 'CASH'] }, notes: { type: 'string' } } } } } }, responses: { '201': { description: 'Order created.' }, '400': { description: 'Invalid order or unavailable item.' }, '401': { description: 'Authentication required.' } } },
+    },
+    '/api/v1/orders/{id}/status': { patch: { tags: ['Orders'], summary: 'Change order status (STAFF or ADMIN)', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: Object.values(OrderStatus) } } } } } }, responses: { '200': { description: 'Order updated; local Socket.IO clients are notified.' }, '403': { description: 'Insufficient permissions.' } } } },
+    '/api/v1/payments/intent': { post: { tags: ['Payments'], summary: 'Create a Stripe payment intent', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['orderId'], properties: { orderId: { type: 'string' } } } } } }, responses: { '200': { description: 'Stripe client secret or explicitly marked demo result.' }, '404': { description: 'Order not found.' } } } },
+    '/api/v1/payments/webhook': { post: { tags: ['Payments'], summary: 'Accept a Stripe-signed webhook', security: [], parameters: [{ name: 'Stripe-Signature', in: 'header', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Event accepted.' }, '400': { description: 'Invalid signature.' }, '503': { description: 'Stripe is not configured.' } } } },
+    '/api/v1/reservations': {
+      get: { tags: ['Reservations'], summary: 'List caller reservations or all for staff/admin', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Reservations ordered by date.' } } },
+      post: { tags: ['Reservations'], summary: 'Request a table reservation', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['date', 'time', 'guests'], properties: { date: { type: 'string', format: 'date-time' }, time: { type: 'string', pattern: String.raw`^\d{2}:\d{2}$` }, guests: { type: 'integer', minimum: 1, maximum: 20 }, specialNotes: { type: 'string' } } } } } }, responses: { '201': { description: 'Reservation requested.' }, '409': { description: 'Time slot is fully booked.' } } },
+    },
+    '/api/v1/reservations/{id}/status': { patch: { tags: ['Reservations'], summary: 'Update reservation status (STAFF or ADMIN)', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'] } } } } } }, responses: { '200': { description: 'Reservation updated.' }, '403': { description: 'Insufficient permissions.' } } } },
+    '/api/v1/reviews': { post: { tags: ['Reviews'], summary: 'Create or update a review', security: [{ bearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['itemId', 'rating', 'comment'], properties: { itemId: { type: 'string' }, rating: { type: 'integer', minimum: 1, maximum: 5 }, comment: { type: 'string', minLength: 3, maxLength: 1000 } } } } } }, responses: { '201': { description: 'Review saved.' }, '400': { description: 'Invalid input.' } } } },
+    '/api/v1/analytics': { get: { tags: ['Analytics'], summary: 'Get operational metrics (STAFF or ADMIN)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'Revenue, orders, average order value, customers, and popular dishes.' }, '403': { description: 'Insufficient permissions.' } } } },
+    '/api/v1/analytics/daily-reports': { get: { tags: ['Analytics'], summary: 'List daily sales reports (STAFF or ADMIN)', security: [{ bearerAuth: [] }], parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }], responses: { '200': { description: 'Paginated daily reports.' }, '403': { description: 'Insufficient permissions.' } } } },
+    '/api/cron/daily-sales': { get: { tags: ['Analytics'], summary: 'Generate or refresh the previous UTC day report', description: 'Called by Vercel Cron. Requires Authorization: Bearer CRON_SECRET.', security: [], responses: { '200': { description: 'Report persisted.' }, '401': { description: 'Invalid cron authorization.' }, '503': { description: 'CRON_SECRET is not configured.' } } } },
   },
+  components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
 };
+
+const menuItemSchema = z.object({
+  categoryId: z.string().min(1),
+  name: z.string().min(2).max(120),
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  description: z.string().min(10).max(2000),
+  price: z.number().positive().max(10000),
+  imageUrl: z.string().url(),
+  available: z.boolean().optional(),
+  featured: z.boolean().optional(),
+  ingredients: z.array(z.string().max(80)).max(30).optional(),
+  allergens: z.array(z.string().max(80)).max(30).optional(),
+});
+
+const orderQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  status: z.nativeEnum(OrderStatus).optional(),
+  search: z.string().trim().max(100).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+}).refine(query => !query.from || !query.to || query.from <= query.to, {
+  message: 'The from date must be on or before the to date',
+  path: ['from'],
+});
+
+const menuQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+  search: z.string().trim().max(100).optional(),
+  category: z.string().trim().min(1).optional(),
+  minPrice: z.preprocess(value => value === '' ? undefined : value, z.coerce.number().min(0)).optional(),
+  maxPrice: z.preprocess(value => value === '' ? undefined : value, z.coerce.number().min(0)).optional(),
+  sort: z.enum(['price_asc', 'price_desc']).optional(),
+}).refine(query => query.minPrice === undefined || query.maxPrice === undefined || query.minPrice <= query.maxPrice, {
+  message: 'minPrice must be less than or equal to maxPrice',
+  path: ['minPrice'],
+});
 
 export function createApp() {
   const app = express();
@@ -90,6 +171,43 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'Savoria API', timestamp: new Date().toISOString() }));
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApi));
+  app.get('/api/cron/daily-sales', async (req, res, next) => {
+    const secret = process.env.CRON_SECRET;
+    const authorization = req.get('authorization') || '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    if (!secret) return res.status(503).json({ message: 'Daily report scheduling is not configured' });
+    const tokenBytes = Buffer.from(token);
+    const secretBytes = Buffer.from(secret);
+    if (tokenBytes.length !== secretBytes.length || !crypto.timingSafeEqual(tokenBytes, secretBytes)) {
+      return res.status(401).json({ message: 'Invalid cron authorization' });
+    }
+    try {
+      const now = new Date();
+      const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const reportDate = new Date(end.getTime() - 86400000);
+      const orders = await prisma.order.findMany({
+        where: { createdAt: { gte: reportDate, lt: end }, status: { not: OrderStatus.CANCELLED } },
+        include: { items: true },
+      });
+      const totalRevenue = orders.reduce((sum, order) => sum + Number(order.total), 0);
+      const dishes = new Map<string, number>();
+      for (const order of orders) {
+        for (const item of order.items) dishes.set(item.name, (dishes.get(item.name) || 0) + item.quantity);
+      }
+      const popularDishes = [...dishes.entries()]
+        .map(([name, quantity]) => ({ name, quantity }))
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 5);
+      const report = await prisma.dailySalesReport.upsert({
+        where: { reportDate },
+        create: { reportDate, totalOrders: orders.length, totalRevenue, popularDishes },
+        update: { totalOrders: orders.length, totalRevenue, popularDishes },
+      });
+      res.json({ reportDate: report.reportDate, totalOrders: report.totalOrders, totalRevenue: Number(report.totalRevenue), popularDishes: report.popularDishes });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   const router = express.Router();
 
@@ -149,13 +267,9 @@ export function createApp() {
 
   router.get('/menu', async (req, res, next) => {
     try {
-      const page = Math.max(1, Number(req.query.page) || 1);
-      const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
-      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-      const category = typeof req.query.category === 'string' ? req.query.category : undefined;
-      const minPrice = req.query.minPrice ? Number(req.query.minPrice) : undefined;
-      const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : undefined;
-      const sort = req.query.sort === 'price_desc' ? { price: 'desc' as const } : req.query.sort === 'price_asc' ? { price: 'asc' as const } : { createdAt: 'desc' as const };
+      const query = menuQuerySchema.parse(req.query);
+      const { page, limit, search, category, minPrice, maxPrice } = query;
+      const sort = query.sort === 'price_desc' ? { price: 'desc' as const } : query.sort === 'price_asc' ? { price: 'asc' as const } : { createdAt: 'desc' as const };
       const where = {
         available: true,
         ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { description: { contains: search, mode: 'insensitive' as const } }] } : {}),
@@ -177,13 +291,17 @@ export function createApp() {
 
   router.post('/menu', requireAuth, requireRole(RoleName.ADMIN), async (req, res, next) => {
     try {
-      const body = z.object({ categoryId: z.string(), name: z.string(), slug: z.string(), description: z.string(), price: z.number().positive(), imageUrl: z.string(), available: z.boolean().optional(), featured: z.boolean().optional(), ingredients: z.array(z.string()).optional(), allergens: z.array(z.string()).optional() }).parse(req.body);
+      const body = menuItemSchema.parse(req.body);
       res.status(201).json(await prisma.menuItem.create({ data: { ...body, price: body.price } }));
     } catch (error) { next(error); }
   });
 
   router.patch('/menu/:id', requireAuth, requireRole(RoleName.ADMIN, RoleName.STAFF), async (req, res, next) => {
-    try { const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id; res.json(await prisma.menuItem.update({ where: { id }, data: req.body })); } catch (error) { next(error); }
+    try {
+      const body = menuItemSchema.partial().refine(value => Object.keys(value).length > 0, 'At least one menu field is required').parse(req.body);
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      res.json(await prisma.menuItem.update({ where: { id }, data: body }));
+    } catch (error) { next(error); }
   });
 
   router.delete('/menu/:id', requireAuth, requireRole(RoleName.ADMIN), async (req, res, next) => {
@@ -228,12 +346,30 @@ export function createApp() {
 
   router.get('/orders', requireAuth, async (req: AuthRequest, res, next) => {
     try {
+      const query = orderQuerySchema.parse(req.query);
       const canManage = req.user!.role === RoleName.ADMIN || req.user!.role === RoleName.STAFF;
+      const where = {
+        ...(canManage ? {} : { userId: req.user!.id }),
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.search ? {
+          OR: [
+            { orderNumber: { contains: query.search, mode: 'insensitive' as const } },
+            { user: { name: { contains: query.search, mode: 'insensitive' as const } } },
+            { user: { email: { contains: query.search, mode: 'insensitive' as const } } },
+          ],
+        } : {}),
+        ...(query.from || query.to ? {
+          createdAt: {
+            ...(query.from ? { gte: new Date(`${query.from}T00:00:00.000Z`) } : {}),
+            ...(query.to ? { lt: new Date(Date.parse(`${query.to}T00:00:00.000Z`) + 86400000) } : {}),
+          },
+        } : {}),
+      };
       const [items, total] = await Promise.all([
-        prisma.order.findMany({ where: canManage ? {} : { userId: req.user!.id }, include: { items: true, payment: true, user: { select: { id: true, name: true, email: true } } }, orderBy: { createdAt: 'desc' }, take: 100 }),
-        prisma.order.count({ where: canManage ? {} : { userId: req.user!.id } }),
+        prisma.order.findMany({ where, include: { items: true, payment: true, user: { select: { id: true, name: true, email: true } } }, orderBy: { createdAt: 'desc' }, skip: (query.page - 1) * query.limit, take: query.limit }),
+        prisma.order.count({ where }),
       ]);
-      res.json({ items, total });
+      res.json({ items, page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) });
     } catch (error) { next(error); }
   });
 
@@ -289,6 +425,18 @@ export function createApp() {
       const dishCounts = new Map<string, { name: string; quantity: number }>();
       for (const order of orders) for (const line of order.items) dishCounts.set(line.name, { name: line.name, quantity: (dishCounts.get(line.name)?.quantity || 0) + line.quantity });
       res.json({ totalRevenue: revenue, totalOrders: orders.length, averageOrderValue: orders.length ? revenue / orders.length : 0, customers: users, menuItems: items, popularDishes: [...dishCounts.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5) });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/analytics/daily-reports', requireAuth, requireRole(RoleName.ADMIN, RoleName.STAFF), async (req, res, next) => {
+    try {
+      const page = z.coerce.number().int().min(1).default(1).parse(req.query.page);
+      const limit = z.coerce.number().int().min(1).max(50).default(10).parse(req.query.limit);
+      const [items, total] = await Promise.all([
+        prisma.dailySalesReport.findMany({ orderBy: { reportDate: 'desc' }, skip: (page - 1) * limit, take: limit }),
+        prisma.dailySalesReport.count(),
+      ]);
+      res.json({ items, page, limit, total, pages: Math.ceil(total / limit) });
     } catch (error) { next(error); }
   });
 

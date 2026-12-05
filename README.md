@@ -11,9 +11,37 @@ A full-stack restaurant ordering and management system built with React, Vite, T
 - Reservation creation and staff/admin status management
 - Stripe payment intents and webhook handling, plus cash on delivery
 - Database-backed analytics and Recharts dashboard
+- Server-side dashboard order search, status/date filters, and pagination
+- Scheduled, idempotent daily sales reports
 - Seeded demo accounts and realistic restaurant data
 - Swagger/OpenAPI documentation and health endpoint
-- Automated Jest/Supertest coverage
+- Automated backend API and frontend route-guard tests
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[React + Vite frontend] -->|HTTPS /api/v1| API[Express API on Vercel]
+  API -->|Prisma| DB[(Neon PostgreSQL)]
+  API --> Stripe[Stripe payments and webhooks]
+  Browser -. local real-time .-> Socket[Socket.IO]
+  Cron[Vercel Cron] -->|Bearer CRON_SECRET| API
+  API -->|Persist daily report| DB
+  CI[GitHub Actions] -->|test and build| Repo[GitHub repository]
+  Repo --> FrontendHost[Vercel frontend project]
+  Repo --> API
+```
+
+The live URLs should be recorded here after deployment:
+
+| Service | URL |
+|---|---|
+| Frontend | Not deployed yet |
+| Backend | Not deployed yet |
+| API health | Not deployed yet |
+| API docs | Not deployed yet |
+
+Replace these entries with the actual HTTPS URLs before final submission.
 
 ## Local setup
 
@@ -53,7 +81,9 @@ npm test
 npm run build
 ```
 
-The backend suite contains 16 automated tests covering health, validation, authentication, RBAC, menu retrieval/filtering and refresh behavior.
+`npm test` runs backend API tests and frontend route-guard tests. The backend tests cover health, validation, authentication, RBAC, menu retrieval/filtering, order query behavior, and daily report authorization/generation.
+
+Project deliverables: [SRS](docs/SRS.md), [ERD](docs/ERD.md), [OpenAPI contract](docs/openapi.yaml), and [low-fidelity wireframes](docs/wireframes.md).
 
 ## Production deployment
 
@@ -98,9 +128,10 @@ The backend exports its Express app for Vercel Functions. The Vercel Hobby plan 
 3. Use `npm run build` as the build command; leave the output directory unset.
 4. Add `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `CLIENT_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` in the Vercel project settings. Add Stripe or Cloudinary variables only if those features are needed.
 5. Apply the database migration once from `backend` with `npm run migrate`, using the ignored `backend/.env` file.
-6. Copy the backend Vercel URL for the frontend configuration below.
+6. Add a unique `CRON_SECRET` in Vercel's production environment variables. Vercel Cron uses it to authorize the scheduled `/api/cron/daily-sales` report job configured in `backend/vercel.json`.
+7. Copy the backend Vercel URL for the frontend configuration below.
 
-Vercel Functions do not share in-memory Socket.IO rooms between instances. The order page therefore polls for status changes every 15 seconds on hosted deployments; local development can still use Socket.IO. The in-process daily cron task runs only with the local server.
+Vercel Functions do not share in-memory Socket.IO rooms between instances. The order page therefore polls for status changes every 15 seconds on hosted deployments; local development can still use Socket.IO. Vercel Cron generates and stores the daily report in PostgreSQL.
 
 ### 3. Deploy the frontend to Vercel
 

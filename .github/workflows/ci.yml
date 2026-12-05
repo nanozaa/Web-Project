@@ -16,5 +16,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - run: npx prisma validate --schema backend/prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/savoria
+          DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/savoria
       - run: npm test
+      - run: npm run lint --workspace=frontend
       - run: npm run build

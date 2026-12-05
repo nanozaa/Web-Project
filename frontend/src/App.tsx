@@ -89,9 +89,11 @@ function Details() {
   return <Shell><div className="detail-page"><img src={item.imageUrl} alt={item.name}/><div><p className="eyebrow">{item.category?.name}</p><h1>{item.name}</h1><p className="detail-description">{item.description}</p><strong className="detail-price">${Number(item.price).toFixed(2)}</strong><div className="quantity"><button onClick={() => setQty(Math.max(1, qty - 1))}>-</button><span>{qty}</span><button onClick={() => setQty(qty + 1)}>+</button></div><button className="primary add-large" onClick={() => add(item, qty)}>Add to cart <ShoppingBag size={18}/></button>{item.ingredients && <div className="detail-meta"><b>Ingredients</b><p>{item.ingredients.join(', ')}</p></div>}</div></div></Shell>;
 }
 
-function Protected({ children }: { children: ReactNode }) {
+export function Protected({ children, allowedRoles }: { children: ReactNode; allowedRoles?: Array<'CUSTOMER' | 'STAFF' | 'ADMIN'> }) {
   const user = useStore(s => s.user);
-  return user ? <>{children}</> : <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to={user.role === 'CUSTOMER' ? '/orders' : '/'} replace />;
+  return <>{children}</>;
 }
 
 function Cart() {
@@ -203,12 +205,45 @@ function Contact() {
 function Dashboard() {
   const [stats, setStats] = useState<any>();
   const [orders, setOrders] = useState<any[]>([]);
-  const [error, setError] = useState('');
+  const [reports, setReports] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(0);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
+  const [ordersError, setOrdersError] = useState('');
+  const [filters, setFilters] = useState({ search: '', status: '', from: '', to: '' });
+  const [draftFilters, setDraftFilters] = useState(filters);
   useEffect(() => {
-    Promise.all([api<any>('/analytics'), api<{items:any[]}>('/orders')]).then(([analytics, data]) => { setStats(analytics); setOrders(data.items); }).catch(err => setError(err instanceof Error ? err.message : 'Unable to load analytics'));
+    api<any>('/analytics').then(setStats).catch(err => setAnalyticsError(err instanceof Error ? err.message : 'Unable to load analytics'));
+    api<{items:any[]}>('/analytics/daily-reports?limit=5').then(data => setReports(data.items)).catch(err => setAnalyticsError(err instanceof Error ? err.message : 'Unable to load reports'));
   }, []);
+  useEffect(() => {
+    const query = new URLSearchParams({ page: String(page), limit: '10' });
+    if (filters.search) query.set('search', filters.search);
+    if (filters.status) query.set('status', filters.status);
+    if (filters.from) query.set('from', filters.from);
+    if (filters.to) query.set('to', filters.to);
+    setOrdersLoading(true);
+    setOrdersError('');
+    api<{items:any[]; pages:number; total:number}>(`/orders?${query.toString()}`)
+      .then(data => { setOrders(data.items); setPageCount(data.pages); setTotalOrders(data.total); })
+      .catch(err => setOrdersError(err instanceof Error ? err.message : 'Unable to load orders'))
+      .finally(() => setOrdersLoading(false));
+  }, [filters, page]);
   const chartData = stats?.popularDishes?.map((dish:any) => ({ name: dish.name, quantity: dish.quantity })) || [];
-  return <Shell><div className="dashboard"><aside className="dashboard-nav"><div className="footer-brand"><span>S</span><strong>SAVORIA</strong></div><Link to="/dashboard" className="active"><BarChart3/>Overview</Link><Link to="/menu"><Utensils/>Menu</Link><Link to="/orders"><ShoppingBag/>Orders</Link><Link to="/reservations"><CalendarDays/>Reservations</Link></aside><section className="dashboard-main"><div className="dashboard-heading"><div><p className="eyebrow">Operations</p><h1>Good evening, team.</h1></div><span className="live-dot">Live</span></div>{error && <div className="form-error">{error}</div>}<div className="metric-grid"><article><p>Revenue</p><h2>${Number(stats?.totalRevenue || 0).toFixed(2)}</h2></article><article><p>Orders</p><h2>{stats?.totalOrders || 0}</h2></article><article><p>Average order</p><h2>${Number(stats?.averageOrderValue || 0).toFixed(2)}</h2></article><article><p>Customers</p><h2>{stats?.customers || 0}</h2></article></div><div className="dashboard-grid"><article className="chart-card"><h3>Popular dishes</h3>{chartData.length ? <ResponsiveContainer width="100%" height={260}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name" hide/><YAxis/><Tooltip/><Bar dataKey="quantity" fill="#741f35" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer> : <div className="chart-empty">No sales data yet</div>}</article><article className="recent-card"><h3>Recent orders</h3>{orders.slice(0,5).map(order => <div key={order.id}><span><b>{order.orderNumber}</b><small>{order.status.replaceAll('_',' ')}</small></span><strong>${Number(order.total).toFixed(2)}</strong></div>)}</article></div></section></div></Shell>;
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setFilters({ ...draftFilters, search: draftFilters.search.trim() });
+  }
+  function clearFilters() {
+    const empty = { search: '', status: '', from: '', to: '' };
+    setDraftFilters(empty);
+    setFilters(empty);
+    setPage(1);
+  }
+  return <Shell><div className="dashboard"><aside className="dashboard-nav"><div className="footer-brand"><span>S</span><strong>SAVORIA</strong></div><Link to="/dashboard" className="active"><BarChart3/>Overview</Link><Link to="/menu"><Utensils/>Menu</Link><Link to="/orders"><ShoppingBag/>Orders</Link><Link to="/reservations"><CalendarDays/>Reservations</Link></aside><section className="dashboard-main"><div className="dashboard-heading"><div><p className="eyebrow">Operations</p><h1>Good evening, team.</h1></div><span className="live-dot">Live</span></div>{analyticsError && <p className="form-error" role="alert">{analyticsError}</p>}<div className="metric-grid"><article><p>Revenue</p><h2>${Number(stats?.totalRevenue || 0).toFixed(2)}</h2></article><article><p>Orders</p><h2>{stats?.totalOrders || 0}</h2></article><article><p>Average order</p><h2>${Number(stats?.averageOrderValue || 0).toFixed(2)}</h2></article><article><p>Customers</p><h2>{stats?.customers || 0}</h2></article></div><div className="dashboard-grid"><article className="chart-card"><h3>Popular dishes</h3>{chartData.length ? <ResponsiveContainer width="100%" height={260}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name" hide/><YAxis/><Tooltip/><Bar dataKey="quantity" fill="#741f35" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer> : <div className="chart-empty">No sales data yet</div>}</article><article className="recent-card"><h3>Daily sales reports</h3>{reports.length ? reports.map(report => <div key={report.id}><span><b>{new Date(report.reportDate).toLocaleDateString()}</b><small>{report.totalOrders} orders</small></span><strong>${Number(report.totalRevenue).toFixed(2)}</strong></div>) : <p className="report-empty">Reports are generated daily after deployment.</p>}</article></div><section className="orders-panel"><div className="orders-panel-heading"><h2>Orders</h2><span>{totalOrders} matching</span></div><form className="dashboard-filters" onSubmit={applyFilters}><label>Search<input value={draftFilters.search} onChange={event => setDraftFilters({ ...draftFilters, search: event.target.value })} placeholder="Order, customer, email"/></label><label>Status<select value={draftFilters.status} onChange={event => setDraftFilters({ ...draftFilters, status: event.target.value })}><option value="">All statuses</option>{['PENDING','CONFIRMED','PREPARING','READY','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label><label>From<input type="date" value={draftFilters.from} onChange={event => setDraftFilters({ ...draftFilters, from: event.target.value })}/></label><label>To<input type="date" value={draftFilters.to} onChange={event => setDraftFilters({ ...draftFilters, to: event.target.value })}/></label><div className="filter-actions"><button className="primary" type="submit">Apply</button><button className="secondary" type="button" onClick={clearFilters}>Clear</button></div></form>{ordersError && <p className="form-error" role="alert">{ordersError}</p>}<div className="dashboard-order-list" aria-live="polite">{ordersLoading ? <p className="orders-state">Loading orders...</p> : orders.length ? orders.map(order => <article key={order.id}><span><b>{order.orderNumber}</b><small>{order.user?.name || 'Customer'} · {new Date(order.createdAt).toLocaleDateString()}</small></span><span className="order-status">{order.status.replaceAll('_',' ')}</span><strong>${Number(order.total).toFixed(2)}</strong></article>) : <p className="orders-state">No orders match these filters.</p>}</div><div className="pagination"><button type="button" className="secondary" disabled={page <= 1 || ordersLoading} onClick={() => setPage(current => current - 1)}>Previous</button><span>Page {page} of {Math.max(pageCount, 1)}</span><button type="button" className="secondary" disabled={pageCount === 0 || page >= pageCount || ordersLoading} onClick={() => setPage(current => current + 1)}>Next</button></div></section></section></div></Shell>;
 }
 
 function AppRoutes() {
@@ -223,7 +258,7 @@ function AppRoutes() {
     <Route path="/cart" element={<Cart/>}/>
     <Route path="/checkout" element={<Protected><Checkout/></Protected>}/>
     <Route path="/orders" element={<Protected><Orders/></Protected>}/>
-    <Route path="/dashboard" element={<Protected><Dashboard/></Protected>}/>
+    <Route path="/dashboard" element={<Protected allowedRoles={['ADMIN', 'STAFF']}><Dashboard/></Protected>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>;
 }
