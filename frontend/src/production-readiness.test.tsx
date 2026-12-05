@@ -77,6 +77,21 @@ describe('production readiness flows', () => {
     expect(image.getAttribute('src')).toBe('/dish-placeholder.svg');
   });
 
+  it('updates accessible field validation while the user corrects input', () => {
+    window.history.replaceState({}, '', '/contact');
+    render(<App/>);
+    const nameField = screen.getByLabelText('Name');
+
+    fireEvent.change(nameField, { target: { value: 'A' } });
+    fireEvent.blur(nameField);
+    expect(screen.getByText('Enter at least 2 characters.')).toBeTruthy();
+    expect(nameField.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(nameField, { target: { value: 'Alice' } });
+    expect(screen.queryByText('Enter at least 2 characters.')).toBeNull();
+    expect(nameField.getAttribute('aria-invalid')).toBe('false');
+  });
+
   it('keeps card checkout disabled when Stripe is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ cardPaymentsEnabled: false }))));
     useStore.setState({ user: { id: 'customer-1', name: 'Customer', email: 'customer@example.com', role: 'CUSTOMER' } });

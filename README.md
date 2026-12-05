@@ -41,6 +41,8 @@ Live production URLs:
 | API health | https://savoria-api-neon.vercel.app/api/health |
 | API docs | https://savoria-api-neon.vercel.app/api/docs |
 
+Both Vercel projects are connected to `nanozaa/Web-Project` on the `main` branch. The frontend root is `frontend` and the API root is `backend`; pushes to `main` trigger production deployments after GitHub Actions CI.
+
 ## Local setup
 
 ```bash

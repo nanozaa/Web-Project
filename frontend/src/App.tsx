@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type FormEvent } from 'react';
+import { useEffect, useState, type ReactNode, type FormEvent, type ChangeEvent } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BarChart3, CalendarDays, ChevronRight, Clock3, Menu, Search, ShoppingBag , UserRound, Utensils, X } from 'lucide-react';
 import { io } from 'socket.io-client';
@@ -204,7 +204,45 @@ function Login() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Authentication failed'); }
     finally { setBusy(false); }
   }
-  return <Shell><div className="auth-page"><form className="auth-card" onSubmit={submit}><p className="eyebrow">{register ? 'Join Savoria' : 'Welcome back'}</p><h1>{register ? 'Create account' : 'Sign in'}</h1>{register && <label>Full name<input name="name" required minLength={2}/></label>}<label>Email address<input name="email" type="email" required/></label><label>Password<input name="password" type="password" required minLength={8}/></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait...' : register ? 'Create account' : 'Sign in'}</button><button type="button" className="link-button" onClick={() => setRegister(!register)}>{register ? 'Already have an account? Sign in' : 'New to Savoria? Create account'}</button>{import.meta.env.DEV && <div className="demo-logins"><b>Local demo accounts</b><small>Customer: customer@savoria.com</small><small>Staff: staff@savoria.com</small><small>Admin: admin@savoria.com</small><small>Password: Password123!</small></div>}</form></div></Shell>;
+  return <Shell><div className="auth-page"><form className="auth-card" onSubmit={submit}><p className="eyebrow">{register ? 'Join Savoria' : 'Welcome back'}</p><h1>{register ? 'Create account' : 'Sign in'}</h1>{register && <LiveField label="Full name" name="name" minLength={2}/>}<LiveField label="Email address" name="email" type="email"/><LiveField label="Password" name="password" type="password" minLength={8}/>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy ? 'Please wait...' : register ? 'Create account' : 'Sign in'}</button><button type="button" className="link-button" onClick={() => setRegister(!register)}>{register ? 'Already have an account? Sign in' : 'New to Savoria? Create account'}</button>{import.meta.env.DEV && <div className="demo-logins"><b>Local demo accounts</b><small>Customer: customer@savoria.com</small><small>Staff: staff@savoria.com</small><small>Admin: admin@savoria.com</small><small>Password: Password123!</small></div>}</form></div></Shell>;
+}
+
+function LiveField({ label, name, type = 'text', minLength, maxLength, rows }: {
+  label: string;
+  name: string;
+  type?: 'text' | 'email' | 'password';
+  minLength?: number;
+  maxLength?: number;
+  rows?: number;
+}) {
+  const [value, setValue] = useState('');
+  const [touched, setTouched] = useState(false);
+  const error = !touched ? '' : !value.trim()
+    ? 'This field is required.'
+    : type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+      ? 'Enter a valid email address.'
+      : minLength && value.trim().length < minLength
+        ? `Enter at least ${minLength} characters.`
+        : '';
+  const id = `field-${name}`;
+  const errorId = `${id}-error`;
+  const fieldProps = {
+    id,
+    name,
+    required: true,
+    minLength,
+    maxLength,
+    value,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': error ? errorId : undefined,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValue(event.target.value),
+    onBlur: () => setTouched(true),
+  };
+  return <label htmlFor={id}>{label}{rows
+    ? <textarea {...fieldProps} rows={rows}/>
+    : <input {...fieldProps} type={type}/>}
+    {error && <span className="form-error" id={errorId}>{error}</span>}
+  </label>;
 }
 
 function Reservations() {
@@ -282,7 +320,7 @@ function Contact() {
       setError(true);
     } finally { setBusy(false); }
   }
-  return <Shell><div className="contact-page"><div><p className="eyebrow">Get in touch</p><h1>We would love to hear from you.</h1><p><b>Visit</b><br/>18 Olive Street, Brooklyn, NY 11201</p><p><b>Call</b><br/>+1 555 0142</p><p><b>Hours</b><br/>Tuesday-Sunday, 5pm-11pm</p></div><form className="contact-form" onSubmit={submit}><label>Name<input name="name" required minLength={2} maxLength={100}/></label><label>Email<input name="email" type="email" required maxLength={254}/></label><label>Message<textarea name="message" required minLength={10} maxLength={3000} rows={5}/></label><button className="primary" disabled={busy}>{busy ? 'Sending...' : 'Send message'}</button>{status && <p className={error ? 'form-error' : 'form-status'} role={error ? 'alert' : 'status'}>{status}</p>}</form></div></Shell>;
+  return <Shell><div className="contact-page"><div><p className="eyebrow">Get in touch</p><h1>We would love to hear from you.</h1><p><b>Visit</b><br/>18 Olive Street, Brooklyn, NY 11201</p><p><b>Call</b><br/>+1 555 0142</p><p><b>Hours</b><br/>Tuesday-Sunday, 5pm-11pm</p></div><form className="contact-form" onSubmit={submit}><LiveField label="Name" name="name" minLength={2} maxLength={100}/><LiveField label="Email" name="email" type="email" maxLength={254}/><LiveField label="Message" name="message" minLength={10} maxLength={3000} rows={5}/><button className="primary" disabled={busy}>{busy ? 'Sending...' : 'Send message'}</button>{status && <p className={error ? 'form-error' : 'form-status'} role={error ? 'alert' : 'status'}>{status}</p>}</form></div></Shell>;
 }
 
 function Dashboard() {
