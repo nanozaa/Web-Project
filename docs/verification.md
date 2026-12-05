@@ -6,27 +6,28 @@ This record distinguishes checks completed against the live deployment from chec
 
 - Frontend: https://savoria-website.vercel.app
 - API: https://savoria-api-neon.vercel.app
-- Both production URLs respond successfully; the API health and Swagger documentation endpoints were checked.
+- The API health and Swagger documentation endpoints respond successfully.
 - Production migrations are applied and the public menu contains four categories and 15 dishes.
-- The menu API returns all 15 dishes with image URLs that respond with HTTP 200. The frontend shows a local Savoria placeholder if an image later fails to load.
-- After deploying commit `f2787ef`, `/payments/config` reports card payments disabled and `/contact` returns HTTP 503 because provider settings are absent.
-- Home, menu, reservation, and login pages were checked at 375px, 768px, and 1440px widths. No horizontal overflow was observed.
-- Keyboard navigation reached the home link with a visible 2.4px focus outline.
-- Sampled text contrast ratios ranged from 4.84:1 to 10.55:1. This is a spot check, not a complete WCAG audit.
-- GitHub Actions passed for commit `f2787ef`.
+- The menu API returns 15 dishes with image URLs that respond successfully. The frontend shows a local Savoria placeholder if an image later fails to load.
+- GitHub Actions and automatic Vercel production deployments from `main` have been verified.
+- Card payments remain disabled because Stripe credentials are not configured. Contact email delivery remains unavailable because SMTP settings are not configured.
 
 ## Current source checks
 
-- `npm test`: backend (26 tests) and frontend (7 tests) pass.
-- `npm run build`: backend TypeScript and frontend production build pass.
+- `npm test`: backend (26 tests) and frontend (9 tests) pass.
+- `npm run build --workspace=frontend`: TypeScript and production frontend build pass.
 - `npm run lint --workspace=frontend`: exits successfully with existing warnings for `Date.now` during render and a state update in an effect.
 - `docs/openapi.yaml` parses successfully.
 - `git diff --check` passes.
+- Axe 4.10.3 reported no WCAG 2.0 A/AA or WCAG 2.1 A/AA violations on Home, Menu, Reservations, Login, or Contact.
+- Keyboard Tab focuses the Savoria home link with a visible 2.4px focus outline.
+- Text contrast was adjusted to at least 4.76:1 on the audited light backgrounds. Automated route scans and focus checks are not a complete WCAG certification.
+- Home, menu, reservation, login, and contact pages were checked at 375px, 768px, and 1440px viewport widths; no horizontal overflow was observed.
 
 ## Outstanding evaluation checks
 
 - Production customer, staff, and administrator accounts have not been provisioned; role flows still need demonstration using unique non-default credentials.
-- Stripe test keys and a webhook signing secret are not configured. Card checkout and webhook verification are therefore pending; cash on delivery remains available.
-- SMTP settings are not configured. Contact email delivery is pending.
-- Responsive and contrast checks above are manual samples, not a complete accessibility certification.
-- Update this record after completing the outstanding provider and role-flow checks.
+- Stripe test keys and a webhook signing secret are not configured. Card checkout and webhook verification are pending; cash on delivery remains available.
+- SMTP settings are not configured, so contact email delivery is pending.
+- Full accessibility certification and production evidence for the advanced workflows remain outstanding.
+- Submission metadata, instructor access, team contribution evidence, the final technical report, and the live oral defense require the actual course/team and instructor details.

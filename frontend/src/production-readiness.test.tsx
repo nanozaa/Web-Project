@@ -42,6 +42,8 @@ describe('production readiness flows', () => {
 
     render(<App/>);
     expect(await screen.findByRole('heading', { name: item.name })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Filter menu by category' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Sort menu items' })).toBeTruthy();
 
     const menuRequests = () => fetchMock.mock.calls.map(([url]) => String(url)).filter(url => url.includes('/menu?'));
     await waitFor(() => expect(menuRequests()[0]).toMatch(/\/menu\?limit=50$/));
