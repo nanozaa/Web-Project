@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <title>Dish image unavailable</title>
+  <rect width="640" height="420" fill="#f3eee4"/>
+  <circle cx="320" cy="205" r="132" fill="#fffaf3" stroke="#d8c4a4" stroke-width="8"/>
+  <circle cx="320" cy="205" r="98" fill="none" stroke="#741f35" stroke-width="3"/>
+  <path d="M293 246c0-42 22-82 60-108m-47 82c-20-10-33-25-38-48 21 3 39 15 50 34m2-18c-1-20 8-38 27-53 8 20 5 38-7 55" fill="none" stroke="#741f35" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/>
+  <text x="320" y="376" fill="#741f35" font-family="Georgia, serif" font-size="24" letter-spacing="6" text-anchor="middle">SAVORIA</text>
+</svg>

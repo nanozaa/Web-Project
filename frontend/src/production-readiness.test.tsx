@@ -54,6 +54,29 @@ describe('production readiness flows', () => {
     ])));
   });
 
+  it('uses the local placeholder when a dish image fails to load', async () => {
+    const item = {
+      id: 'item-2',
+      name: 'Citrus Fennel Salad',
+      slug: 'citrus-fennel-salad',
+      description: 'Shaved fennel and orange.',
+      price: 15,
+      imageUrl: 'https://example.com/missing-dish.jpg',
+      category: { name: 'Small Plates', slug: 'small-plates' },
+    };
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const body = String(input).includes('/categories') ? [] : { items: [item] };
+      return Promise.resolve(response(body));
+    }));
+    window.history.replaceState({}, '', '/menu');
+
+    render(<App/>);
+    const image = await screen.findByRole('img', { name: item.name });
+    fireEvent.error(image);
+
+    expect(image.getAttribute('src')).toBe('/dish-placeholder.svg');
+  });
+
   it('keeps card checkout disabled when Stripe is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ cardPaymentsEnabled: false }))));
     useStore.setState({ user: { id: 'customer-1', name: 'Customer', email: 'customer@example.com', role: 'CUSTOMER' } });

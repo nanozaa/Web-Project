@@ -104,13 +104,13 @@ cd backend
 npm run migrate
 ```
 
-To populate the production menu without changing existing data or creating demo accounts, run:
+To add missing catalog dishes and repair the two known broken seed-image URLs without overwriting custom images or creating demo accounts, run:
 
 ```bash
 npm run seed:menu
 ```
 
-This command is safe to rerun. The full `npm run seed` script is for disposable development databases only; it deletes existing records and creates demo accounts with a shared password.
+This command is safe to rerun: it inserts missing catalog entries and only replaces the exact old image URLs identified for repair. The full `npm run seed` script is for disposable development databases only; it deletes existing records and creates demo accounts with a shared password.
 
 ### 2. Deploy the backend to Render
 

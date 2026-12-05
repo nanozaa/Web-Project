@@ -33,7 +33,21 @@ async function main() {
   });
 
   await prisma.menuItem.createMany({ data: items, skipDuplicates: true });
-  console.log('Menu catalog seeded without changing existing records');
+
+  const knownBrokenImages = [
+    { slug: 'wild-mushroom-croquettes', imageUrl: 'https://images.unsplash.com/photo-1548946526-f69e0d0da6cc?w=900' },
+    { slug: 'truffle-provolone-pizza', imageUrl: 'https://images.unsplash.com/photo-1574071311031-0b7f5fd2cb7e?w=900' },
+  ];
+  for (const broken of knownBrokenImages) {
+    const dish = dishData.find(item => item.slug === broken.slug);
+    if (!dish) throw new Error(`Missing menu dish for image repair: ${broken.slug}`);
+    await prisma.menuItem.updateMany({
+      where: { slug: broken.slug, imageUrl: broken.imageUrl },
+      data: { imageUrl: dish.imageUrl },
+    });
+  }
+
+  console.log('Menu catalog seeded; known broken seed images repaired without overwriting custom images');
 }
 
 main()

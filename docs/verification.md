@@ -7,8 +7,9 @@ This record distinguishes checks completed against the live deployment from chec
 - Frontend: https://savoria-website.vercel.app
 - API: https://savoria-api-neon.vercel.app
 - Both production URLs respond successfully; the API health and Swagger documentation endpoints were checked.
-- Production migrations are applied and the public menu contains four categories and seven dishes.
-- After deploying commit `f2787ef`, the menu API still returns all seven dishes, `/payments/config` reports card payments disabled, and `/contact` returns HTTP 503 because provider settings are absent.
+- Production migrations are applied and the public menu contains four categories and 15 dishes.
+- The menu API returns all 15 dishes with image URLs that respond with HTTP 200. The frontend shows a local Savoria placeholder if an image later fails to load.
+- After deploying commit `f2787ef`, `/payments/config` reports card payments disabled and `/contact` returns HTTP 503 because provider settings are absent.
 - Home, menu, reservation, and login pages were checked at 375px, 768px, and 1440px widths. No horizontal overflow was observed.
 - Keyboard navigation reached the home link with a visible 2.4px focus outline.
 - Sampled text contrast ratios ranged from 4.84:1 to 10.55:1. This is a spot check, not a complete WCAG audit.

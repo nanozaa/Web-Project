@@ -73,9 +73,20 @@ function Home() {
 function ApiEmpty() { return <div className="empty"><Utensils/><h3>The kitchen is warming up</h3><p>There are no menu items available yet.</p></div>; }
 function ApiError() { return <div className="empty" role="alert"><Utensils/><h3>Menu temporarily unavailable</h3><p>We could not load the menu. Please try again shortly.</p></div>; }
 
+function DishImage({ src, alt }: { src?: string | null; alt: string }) {
+  return <img
+    src={src || '/dish-placeholder.svg'}
+    alt={alt}
+    onError={event => {
+      event.currentTarget.onerror = null;
+      event.currentTarget.src = '/dish-placeholder.svg';
+    }}
+  />;
+}
+
 function DishCard({ item }: { item: MenuItem }) {
   const add = useStore(s => s.addToCart);
-  return <article className="dish-card"><Link to={`/menu/${item.slug}`}><img src={item.imageUrl} alt={item.name}/></Link><div><p className="category">{item.category?.name || 'Savoria'}</p><h3>{item.name}</h3><p>{item.description}</p><div className="dish-bottom"><strong>${Number(item.price).toFixed(2)}</strong><button onClick={() => add(item)} aria-label={`Add ${item.name} to cart`}>+</button></div></div></article>;
+  return <article className="dish-card"><Link to={`/menu/${item.slug}`}><DishImage src={item.imageUrl} alt={item.name}/></Link><div><p className="category">{item.category?.name || 'Savoria'}</p><h3>{item.name}</h3><p>{item.description}</p><div className="dish-bottom"><strong>${Number(item.price).toFixed(2)}</strong><button onClick={() => add(item)} aria-label={`Add ${item.name} to cart`}>+</button></div></div></article>;
 }
 
 function MenuPage() {
@@ -109,7 +120,7 @@ function Details() {
   const add = useStore(s => s.addToCart);
   useEffect(() => { api<MenuItem & { ingredients?: string[]; allergens?: string[] }>(`/menu/${slug}`).then(setItem).catch(() => setItem(undefined)); }, [slug]);
   if (!item) return <Shell><ApiEmpty/></Shell>;
-  return <Shell><div className="detail-page"><img src={item.imageUrl} alt={item.name}/><div><p className="eyebrow">{item.category?.name}</p><h1>{item.name}</h1><p className="detail-description">{item.description}</p><strong className="detail-price">${Number(item.price).toFixed(2)}</strong><div className="quantity"><button onClick={() => setQty(Math.max(1, qty - 1))}>-</button><span>{qty}</span><button onClick={() => setQty(qty + 1)}>+</button></div><button className="primary add-large" onClick={() => add(item, qty)}>Add to cart <ShoppingBag size={18}/></button>{item.ingredients && <div className="detail-meta"><b>Ingredients</b><p>{item.ingredients.join(', ')}</p></div>}</div></div></Shell>;
+  return <Shell><div className="detail-page"><DishImage src={item.imageUrl} alt={item.name}/><div><p className="eyebrow">{item.category?.name}</p><h1>{item.name}</h1><p className="detail-description">{item.description}</p><strong className="detail-price">${Number(item.price).toFixed(2)}</strong><div className="quantity"><button onClick={() => setQty(Math.max(1, qty - 1))}>-</button><span>{qty}</span><button onClick={() => setQty(qty + 1)}>+</button></div><button className="primary add-large" onClick={() => add(item, qty)}>Add to cart <ShoppingBag size={18}/></button>{item.ingredients && <div className="detail-meta"><b>Ingredients</b><p>{item.ingredients.join(', ')}</p></div>}</div></div></Shell>;
 }
 
 export function Protected({ children, allowedRoles }: { children: ReactNode; allowedRoles?: Array<'CUSTOMER' | 'STAFF' | 'ADMIN'> }) {
@@ -122,7 +133,7 @@ export function Protected({ children, allowedRoles }: { children: ReactNode; all
 function Cart() {
   const { cart, setQuantity, removeFromCart } = useStore();
   const subtotal = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
-  return <Shell><div className="page-header"><p className="eyebrow">Your selection</p><h1>Shopping cart</h1></div>{cart.length ? <div className="cart-layout"><div>{cart.map(item => <article className="cart-line" key={item.id}><img src={item.imageUrl} alt={item.name}/><div><h3>{item.name}</h3><p>${Number(item.price).toFixed(2)}</p></div><div className="quantity small"><button onClick={() => setQuantity(item.id, item.quantity - 1)}>−</button><span>{item.quantity}</span><button onClick={() => setQuantity(item.id, item.quantity + 1)}>+</button></div><button className="remove" onClick={() => removeFromCart(item.id)} aria-label={`Remove ${item.name}`}><X size={18}/></button></article>)}</div><aside className="summary"><h3>Order summary</h3><p><span>Subtotal</span><b>${subtotal.toFixed(2)}</b></p><p><span>Delivery</span><b>$4.50</b></p><hr/><p className="total"><span>Total</span><b>${(subtotal + 4.5).toFixed(2)}</b></p><Link className="primary" to="/checkout">Proceed to checkout</Link></aside></div> : <div className="empty"><ShoppingBag/><h3>Your cart is empty</h3><Link className="primary" to="/menu">Explore menu</Link></div>}</Shell>;
+  return <Shell><div className="page-header"><p className="eyebrow">Your selection</p><h1>Shopping cart</h1></div>{cart.length ? <div className="cart-layout"><div>{cart.map(item => <article className="cart-line" key={item.id}><DishImage src={item.imageUrl} alt={item.name}/><div><h3>{item.name}</h3><p>${Number(item.price).toFixed(2)}</p></div><div className="quantity small"><button onClick={() => setQuantity(item.id, item.quantity - 1)}>−</button><span>{item.quantity}</span><button onClick={() => setQuantity(item.id, item.quantity + 1)}>+</button></div><button className="remove" onClick={() => removeFromCart(item.id)} aria-label={`Remove ${item.name}`}><X size={18}/></button></article>)}</div><aside className="summary"><h3>Order summary</h3><p><span>Subtotal</span><b>${subtotal.toFixed(2)}</b></p><p><span>Delivery</span><b>$4.50</b></p><hr/><p className="total"><span>Total</span><b>${(subtotal + 4.5).toFixed(2)}</b></p><Link className="primary" to="/checkout">Proceed to checkout</Link></aside></div> : <div className="empty"><ShoppingBag/><h3>Your cart is empty</h3><Link className="primary" to="/menu">Explore menu</Link></div>}</Shell>;
 }
 
 function Checkout() {
