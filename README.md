@@ -51,7 +51,7 @@ Both Vercel projects are connected to `nanozaa/Web-Project` on the `main` branch
 | 2 | Nancy Hesham | 692400616 |
 | 3 | Jasmine Mounir | 692400602 |
 | 4 | Rahma Hussien | 692400653 |
-| 5 | Youssef | Pending |
+| 5 | Youssef Mohamed | 692400335 |
 
 These are the submitted team details. Repository commits and individual contributions must be confirmed by the team and must not be inferred from this section.
 

@@ -22,9 +22,9 @@ The implementation covers customer ordering and reservations, staff operational 
 | 2 | Nancy Hesham | 692400616 |
 | 3 | Jasmine Mounir | 692400602 |
 | 4 | Rahma Hussien | 692400653 |
-| 5 | Youssef | Pending |
+| 5 | Youssef Mohamed | 692400335 |
 
-Youssef's student ID is intentionally recorded as Pending until confirmed. Individual implementation contributions are not assigned here without team verification.
+Individual implementation contributions are not assigned here without team verification.
 
 ## 5. Functional requirements
 

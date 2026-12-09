@@ -64,7 +64,7 @@ Status meanings: **PASS**, **FAIL**, **BLOCKED** (waiting for credentials/access
 6. Create real feature branches and reviewed pull requests.
 7. Add the actual team as GitHub collaborators and preserve their verified contribution history.
 8. Capture genuine Checkout, Orders, and Dashboard screenshots using the provisioned roles; do not substitute mockups.
-9. Add Youssef's student ID when confirmed.
+9. Confirm the final team list with all members.
 10. Add the instructor as repository collaborator and prepare the submission archive.
 
 ## Initial audit findings
