@@ -289,6 +289,8 @@ function Reservations() {
 
 function Orders() {
   const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchParams] = useSearchParams();
   useEffect(() => {
     const socketUrl = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:4000' : undefined);
@@ -300,10 +302,13 @@ function Orders() {
         const data = await api<{items:any[]}>('/orders');
         if (!active) return;
         setOrders(data.items);
+        setError('');
         if (!loaded) data.items.forEach(order => socket?.emit('join-order', order.id));
         loaded = true;
-      } catch {
-        if (active && !loaded) setOrders([]);
+      } catch (requestError) {
+        if (active) setError(requestError instanceof Error ? requestError.message : 'Unable to load orders');
+      } finally {
+        if (active) setLoading(false);
       }
     };
     const onStatus = (update: {orderId:string;status:string}) => setOrders(current => current.map(order => order.id === update.orderId ? {...order, status: update.status} : order));
@@ -317,7 +322,7 @@ function Orders() {
       socket?.disconnect();
     };
   }, []);
-  return <Shell><div className="page-header"><p className="eyebrow">Your account</p><h1>Order tracking</h1></div>{searchParams.get('payment') === 'success' && <p className="form-status" role="status">Payment received. Your order status will update shortly.</p>}{orders.length ? <div className="order-list">{orders.map(order => <article className="order-card" key={order.id}><div><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></div><div className="status-pill">{order.status.replaceAll('_',' ')}</div><strong>${Number(order.total).toFixed(2)}</strong></article>)}</div> : <div className="empty"><Clock3/><h3>No orders yet</h3><Link className="primary" to="/menu">Order from the menu</Link></div>}</Shell>;
+  return <Shell><div className="page-header"><p className="eyebrow">Your account</p><h1>Order tracking</h1></div>{searchParams.get('payment') === 'success' && <p className="form-status" role="status">Payment received. Your order status will update shortly.</p>}{loading ? <p className="loading" role="status">Loading your orders...</p> : error ? <p className="form-error" role="alert">{error}</p> : orders.length ? <div className="order-list">{orders.map(order => <article className="order-card" key={order.id}><div><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></div><div className="status-pill">{order.status.replaceAll('_',' ')}</div><strong>${Number(order.total).toFixed(2)}</strong></article>)}</div> : <div className="empty"><Clock3/><h3>No orders yet</h3><Link className="primary" to="/menu">Order from the menu</Link></div>}</Shell>;
 }
 
 function About() {
@@ -350,12 +355,93 @@ function Contact() {
   return <Shell><div className="contact-page"><div><p className="eyebrow">Get in touch</p><h1>We would love to hear from you.</h1><p><b>Visit</b><br/>18 Olive Street, Brooklyn, NY 11201</p><p><b>Call</b><br/>+1 555 0142</p><p><b>Hours</b><br/>Tuesday-Sunday, 5pm-11pm</p></div><form className="contact-form" onSubmit={submit}><LiveField label="Name" name="name" minLength={2} maxLength={100}/><LiveField label="Email" name="email" type="email" maxLength={254}/><LiveField label="Message" name="message" minLength={10} maxLength={3000} rows={5}/><button className="primary" disabled={busy}>{busy ? 'Sending...' : 'Send message'}</button>{status && <p className={error ? 'form-error' : 'form-status'} role={error ? 'alert' : 'status'}>{status}</p>}</form></div></Shell>;
 }
 
+function AdminMenuTools() {
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      api<{items:MenuItem[]}>('/admin/menu?limit=50'),
+      api<{id:string;name:string}[]>('/categories'),
+    ]).then(([menu, menuCategories]) => {
+      if (!active) return;
+      setItems(menu.items);
+      setCategories(menuCategories);
+    }).catch(loadError => {
+      if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load menu');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function createMenuItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setStatus('');
+    setError('');
+    try {
+      const created = await api<MenuItem>('/menu', {
+        method: 'POST',
+        body: JSON.stringify({
+          categoryId: data.get('categoryId'),
+          name: data.get('name'),
+          slug: data.get('slug'),
+          description: data.get('description'),
+          price: Number(data.get('price')),
+          imageUrl: data.get('imageUrl'),
+        }),
+      });
+      setItems(current => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+      form.reset();
+      setStatus('Menu item created.');
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Unable to create menu item');
+    }
+  }
+
+  async function toggleAvailability(item: MenuItem) {
+    setError('');
+    try {
+      const updated = await api<MenuItem>(`/menu/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ available: !item.available }),
+      });
+      setItems(current => current.map(currentItem => currentItem.id === updated.id ? updated : currentItem));
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Unable to update menu item');
+    }
+  }
+
+  return <section className="orders-panel">
+    <div className="orders-panel-heading"><h2>Menu management</h2><span>{items.length} items</span></div>
+    <form className="menu-admin-form" onSubmit={createMenuItem}>
+      <label>Category<select name="categoryId" required defaultValue=""><option value="" disabled>Select category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+      <label>Name<input name="name" minLength={2} maxLength={120} required/></label>
+      <label>Slug<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required/></label>
+      <label>Description<textarea name="description" minLength={10} maxLength={2000} required/></label>
+      <label>Price<input name="price" type="number" min="0.01" max="10000" step="0.01" required/></label>
+      <label>Image URL<input name="imageUrl" type="url" required/></label>
+      <button type="submit" className="primary" disabled={loading || categories.length === 0}>Add menu item</button>
+    </form>
+    {status && <p className="form-status" role="status">{status}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {loading ? <p className="orders-state" role="status">Loading menu items...</p> : items.length ? <div className="dashboard-order-list">{items.map(item => <article key={item.id}>
+      <span><b>{item.name}</b><small>{item.category?.name || 'Menu'} · ${Number(item.price).toFixed(2)}</small></span>
+      <button type="button" className="secondary" onClick={() => void toggleAvailability(item)}>{item.available === false ? 'Mark available' : 'Mark unavailable'}</button>
+    </article>)}</div> : <p className="orders-state">No menu items available.</p>}
+  </section>;
+}
+
 function Dashboard() {
   const [stats, setStats] = useState<any>();
   const [orders, setOrders] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [reservations, setReservations] = useState<any[]>([]);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const user = useStore(s => s.user);
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
@@ -369,7 +455,6 @@ function Dashboard() {
     api<any>('/analytics').then(setStats).catch(err => setAnalyticsError(err instanceof Error ? err.message : 'Unable to load analytics'));
     api<{items:any[]}>('/analytics/daily-reports?limit=5').then(data => setReports(data.items)).catch(err => setAnalyticsError(err instanceof Error ? err.message : 'Unable to load reports'));
     api<any[]>('/reservations').then(setReservations).catch(err => setOrdersError(err instanceof Error ? err.message : 'Unable to load reservations'));
-    api<{items:MenuItem[]}>('/menu?limit=50').then(data => setMenuItems(data.items)).catch(err => setAnalyticsError(err instanceof Error ? err.message : 'Unable to load menu'));
   }, []);
   useEffect(() => {
     const query = new URLSearchParams({ page: String(page), limit: '10' });
@@ -414,19 +499,9 @@ function Dashboard() {
       setOrdersError(error instanceof Error ? error.message : 'Unable to update reservation');
     }
   }
-  async function toggleMenuItem(item: MenuItem) {
-    try {
-      await api<MenuItem>(`/menu/${item.id}`, { method: 'PATCH', body: JSON.stringify({ available: !item.available }) });
-      setMenuItems(current => current.map(currentItem => currentItem.id === item.id
-        ? { ...currentItem, available: !item.available }
-        : currentItem));
-    } catch (error) {
-      setAnalyticsError(error instanceof Error ? error.message : 'Unable to update menu item');
-    }
-  }
   return <Shell><div className="dashboard"><aside className="dashboard-nav"><div className="footer-brand"><span>S</span><strong>SAVORIA</strong></div><Link to="/dashboard" className="active"><BarChart3/>Overview</Link><Link to="/menu"><Utensils/>Menu</Link><Link to="/orders"><ShoppingBag/>Orders</Link><Link to="/reservations"><CalendarDays/>Reservations</Link></aside><section className="dashboard-main"><div className="dashboard-heading"><div><p className="eyebrow">Operations</p><h1>Good evening, team.</h1></div><span className="live-dot">Live</span></div>{analyticsError && <p className="form-error" role="alert">{analyticsError}</p>}<div className="metric-grid"><article><p>Revenue</p><h2>${Number(stats?.totalRevenue || 0).toFixed(2)}</h2></article><article><p>Orders</p><h2>{stats?.totalOrders || 0}</h2></article><article><p>Average order</p><h2>${Number(stats?.averageOrderValue || 0).toFixed(2)}</h2></article><article><p>Customers</p><h2>{stats?.customers || 0}</h2></article></div><div className="dashboard-grid"><article className="chart-card"><h3>Popular dishes</h3>{chartData.length ? <ResponsiveContainer width="100%" height={260}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name" hide/><YAxis/><Tooltip/><Bar dataKey="quantity" fill="#741f35" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer> : <div className="chart-empty">No sales data yet</div>}</article><article className="recent-card"><h3>Daily sales reports</h3>{reports.length ? reports.map(report => <div key={report.id}><span><b>{new Date(report.reportDate).toLocaleDateString()}</b><small>{report.totalOrders} orders</small></span><strong>${Number(report.totalRevenue).toFixed(2)}</strong></div>) : <p className="report-empty">Reports are generated daily after deployment.</p>}</article></div><section className="orders-panel"><div className="orders-panel-heading"><h2>Orders</h2><span>{totalOrders} matching</span></div><form className="dashboard-filters" onSubmit={applyFilters}><label>Search<input value={draftFilters.search} onChange={event => setDraftFilters({ ...draftFilters, search: event.target.value })} placeholder="Order, customer, email"/></label><label>Status<select value={draftFilters.status} onChange={event => setDraftFilters({ ...draftFilters, status: event.target.value })}><option value="">All statuses</option>{['PENDING','CONFIRMED','PREPARING','READY','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label><label>From<input type="date" value={draftFilters.from} onChange={event => setDraftFilters({ ...draftFilters, from: event.target.value })}/></label><label>To<input type="date" value={draftFilters.to} onChange={event => setDraftFilters({ ...draftFilters, to: event.target.value })}/></label><div className="filter-actions"><button className="primary" type="submit">Apply</button><button className="secondary" type="button" onClick={clearFilters}>Clear</button></div></form>{ordersError && <p className="form-error" role="alert">{ordersError}</p>  }<div className="dashboard-order-list" aria-live="polite">{ordersLoading ? <p className="orders-state">Loading orders...</p> : orders.length ? orders.map(order => <article key={order.id}><span><b>{order.orderNumber}</b><small>{order.user?.name || 'Customer'} · {new Date(order.createdAt).toLocaleDateString()}</small></span><label className="order-status">Status<select aria-label={`Status for ${order.orderNumber}`} value={order.status} onChange={event => void updateOrderStatus(order.id, event.target.value)}>{['PENDING','CONFIRMED','PREPARING','READY','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label><strong>${Number(order.total).toFixed(2)}</strong></article>) : <p className="orders-state">No orders match these filters.</p>}</div>    <div className="pagination"><button type="button" className="secondary" disabled={page <= 1 || ordersLoading} onClick={() => { setOrdersLoading(true); setPage(current => current - 1); }}>Previous</button><span>Page {page} of {Math.max(pageCount, 1)}</span><button type="button" className="secondary" disabled={pageCount === 0 || page >= pageCount || ordersLoading} onClick={() => { setOrdersLoading(true); setPage(current => current + 1); }}>Next</button></div></section>
   <section className="orders-panel"><div className="orders-panel-heading"><h2>Reservations</h2><span>{reservations.length} total</span></div>{reservations.length ? <div className="dashboard-order-list">{reservations.map(reservation => <article key={reservation.id}><span><b>{reservation.user?.name || 'Customer'}</b><small>{new Date(reservation.date).toLocaleDateString()} · {reservation.time} · {reservation.guests} guests</small></span><label className="order-status">Status<select aria-label={`Status for reservation ${reservation.id}`} value={reservation.status} onChange={event => void updateReservationStatus(reservation.id, event.target.value)}>{['PENDING','CONFIRMED','CANCELLED','COMPLETED'].map(status => <option key={status} value={status}>{status}</option>)}</select></label></article>)}</div> : <p className="orders-state">No reservations yet.</p>}</section>
-  {user?.role === 'ADMIN' && <section className="orders-panel"><div className="orders-panel-heading"><h2>Menu availability</h2><span>{menuItems.length} items</span></div>{menuItems.length ? <div className="dashboard-order-list">{menuItems.map(item => <article key={item.id}><span><b>{item.name}</b><small>{item.category?.name || 'Menu'} · ${Number(item.price).toFixed(2)}</small></span><button type="button" className="secondary" onClick={() => void toggleMenuItem(item)}>{item.available === false ? 'Mark available' : 'Mark unavailable'}</button></article>)}</div> : <p className="orders-state">No menu items available.</p>}</section>}
+  {user?.role === 'ADMIN' && <AdminMenuTools/>}
   </section></div></Shell>;
 }
 

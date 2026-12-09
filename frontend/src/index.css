@@ -150,6 +150,12 @@ main { min-height:70vh; }
 .orders-panel-heading { display:flex;justify-content:space-between;align-items:center;margin-bottom:18px; }
 .orders-panel-heading h2 { margin:0;font-family:Georgia,serif;font-weight:400; }
 .orders-panel-heading span { color:#70695f;font-size:13px; }
+.menu-admin-form { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:20px; }
+.menu-admin-form label { display:flex;flex-direction:column;gap:6px;color:#625d55;font-size:12px;font-weight:700; }
+.menu-admin-form input,.menu-admin-form select,.menu-admin-form textarea { width:100%;min-width:0;border:1px solid #ddd5c8;background:white;color:#292524;padding:10px; }
+.menu-admin-form input,.menu-admin-form select { min-height:42px; }
+.menu-admin-form textarea { min-height:88px;resize:vertical; }
+.menu-admin-form button { min-height:42px; }
 .dashboard-filters { display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr auto;gap:12px;align-items:end;padding:16px;background:#f8f5ef;margin-bottom:16px; }
 .dashboard-filters label { display:flex;flex-direction:column;gap:6px;color:#625d55;font-size:12px;font-weight:700; }
 .dashboard-filters input,.dashboard-filters select { min-width:0;height:40px;padding:0 10px;border:1px solid #ddd5c8;background:white;color:#292524; }
@@ -230,6 +236,7 @@ footer b { color:white;margin-bottom:8px;font-size:13px;text-transform:uppercase
   .dashboard-nav { display:none; }
   .dashboard-main { padding:24px 16px; }
   .dashboard-filters { grid-template-columns:1fr; }
+  .menu-admin-form { grid-template-columns:1fr; }
   .filter-actions { display:grid;grid-template-columns:1fr 1fr; }
   .dashboard-order-list article { grid-template-columns:1fr auto; }
   .dashboard-order-list .order-status { grid-column:1; }

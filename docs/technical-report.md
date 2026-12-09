@@ -129,14 +129,14 @@ Backend testing uses Jest and Supertest. Frontend testing uses Vitest and Testin
 
 Actual final source verification:
 
-- Backend: 28 tests passing
-- Frontend: 11 tests passing
-- Total: 39 tests passing
+- Backend: 30 tests passing
+- Frontend: 13 tests passing
+- Total: 43 tests passing
 - Backend build: passing
-- Frontend build: passing
+- Frontend build: passing; Vite reports a 759.61 kB main JavaScript chunk (224.28 kB gzip), above its 500 kB advisory threshold
 - Frontend lint: passing
 - Prisma validation: passing
-- Migration status: 2 migrations found and database schema up to date
+- Production migration status: two applied migrations were verified during the live deployment check. The local migration-status check in this final run was blocked because the configured `localhost:5432` database was unavailable.
 
 ## 16. Deployment architecture
 
@@ -170,4 +170,4 @@ Savoria implements a complete customer/staff/admin restaurant platform with a re
 
 ## 19. Future improvements
 
-Future work could add production Redis-backed Socket.IO across serverless instances, formal OpenAPI example bodies for every mutation, database-backed address management UI, automated visual regression tests, a WCAG screen-reader audit, and a dedicated jobs/observability dashboard.
+Future work could split the dashboard and chart dependencies into lazy-loaded chunks, add production Redis-backed Socket.IO across serverless instances, formal OpenAPI example bodies for every mutation, database-backed address management UI, automated visual regression tests, a WCAG screen-reader audit, and a dedicated jobs/observability dashboard.

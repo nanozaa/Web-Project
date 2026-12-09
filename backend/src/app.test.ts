@@ -189,6 +189,64 @@ describe('Savoria API', () => {
     findSpy.mockRestore(); countSpy.mockRestore();
   });
 
+  it('restricts the complete menu inventory endpoint to admins', async () => {
+    const findSpy = jest.spyOn(prisma.menuItem, 'findMany').mockResolvedValue([] as never);
+    const countSpy = jest.spyOn(prisma.menuItem, 'count').mockResolvedValue(0);
+    try {
+      const staffToken = signAccess('staff-1', RoleName.STAFF);
+      const denied = await request(app).get('/api/v1/admin/menu').set('Authorization', `Bearer ${staffToken}`);
+      expect(denied.status).toBe(403);
+      expect(findSpy).not.toHaveBeenCalled();
+
+      const adminToken = signAccess('admin-1', RoleName.ADMIN);
+      const allowed = await request(app).get('/api/v1/admin/menu?search=unavailable&limit=5')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(allowed.status).toBe(200);
+      expect(allowed.body).toEqual({ items: [], page: 1, limit: 5, total: 0, pages: 0 });
+      expect(findSpy).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ OR: expect.any(Array) }),
+        skip: 0,
+        take: 5,
+      }));
+    } finally {
+      findSpy.mockRestore();
+      countSpy.mockRestore();
+    }
+  });
+
+  it('allows admins to create validated menu items', async () => {
+    const createdItem = {
+      id: 'created-menu-item',
+      name: 'Test Dish',
+      slug: 'test-dish',
+      description: 'A complete test dish description.',
+      price: 18,
+      imageUrl: 'https://example.com/dish.jpg',
+      categoryId: 'category-1',
+    };
+    const createSpy = jest.spyOn(prisma.menuItem, 'create').mockResolvedValue(createdItem as never);
+    try {
+      const token = signAccess('admin-1', RoleName.ADMIN);
+      const res = await request(app).post('/api/v1/menu')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          categoryId: 'category-1',
+          name: 'Test Dish',
+          slug: 'test-dish',
+          description: 'A complete test dish description.',
+          price: 18,
+          imageUrl: 'https://example.com/dish.jpg',
+        });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ name: 'Test Dish', slug: 'test-dish' });
+      expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ categoryId: 'category-1', name: 'Test Dish', price: 18 }),
+      }));
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
+
   it('filters menu search requests', async () => {
     const findSpy = jest.spyOn(prisma.menuItem, 'findMany').mockResolvedValue([] as never);
     const countSpy = jest.spyOn(prisma.menuItem, 'count').mockResolvedValue(0);

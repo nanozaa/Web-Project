@@ -134,6 +134,21 @@ paths:
         "201": { $ref: "#/components/responses/Created" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/menu:
+    get:
+      tags: [Menu]
+      summary: List complete menu inventory, including unavailable dishes (ADMIN)
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedMenu" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/menu/{menuItemKey}:
     patch:
       tags: [Menu]

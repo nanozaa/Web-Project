@@ -79,6 +79,7 @@ const openApi = {
       get: { tags: ['Menu'], summary: 'Search, filter, sort, and paginate menu items', security: [], parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'search', in: 'query', schema: { type: 'string' } }, { name: 'category', in: 'query', schema: { type: 'string' } }, { name: 'minPrice', in: 'query', schema: { type: 'number', minimum: 0 } }, { name: 'maxPrice', in: 'query', schema: { type: 'number', minimum: 0 } }, { name: 'sort', in: 'query', schema: { type: 'string', enum: ['price_asc', 'price_desc'] } }], responses: { '200': { description: 'Paginated matching menu items.' } } },
       post: { tags: ['Menu'], summary: 'Create a menu item (ADMIN)', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Menu item created.' }, '400': { description: 'Invalid input.' }, '403': { description: 'Administrator role required.' } } },
     },
+    '/api/v1/admin/menu': { get: { tags: ['Menu'], summary: 'List the complete menu inventory including unavailable dishes (ADMIN)', security: [{ bearerAuth: [] }], parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'search', in: 'query', schema: { type: 'string', maxLength: 100 } }], responses: { '200': { description: 'Paginated complete menu inventory.' }, '400': { description: 'Invalid filters.' }, '403': { description: 'Administrator role required.' } } } },
     '/api/v1/menu/{menuItemKey}': {
       parameters: [{ name: 'menuItemKey', in: 'path', required: true, description: 'Use the menu item slug for GET and its ID for PATCH/DELETE.', schema: { type: 'string' } }],
       get: { tags: ['Menu'], summary: 'Get an item by slug with reviews', security: [], responses: { '200': { description: 'Menu item detail.' }, '404': { description: 'Menu item not found.' } } },
@@ -359,6 +360,35 @@ export function createApp() {
       if (!item) return res.status(404).json({ message: 'Menu item not found' });
       res.json(item);
     } catch (error) { next(error); }
+  });
+
+  router.get('/admin/menu', requireAuth, requireRole(RoleName.ADMIN), async (req, res, next) => {
+    try {
+      const query = z.object({
+        page: z.coerce.number().int().min(1).default(1),
+        limit: z.coerce.number().int().min(1).max(50).default(50),
+        search: z.string().trim().max(100).optional(),
+      }).parse(req.query);
+      const where = query.search
+        ? { OR: [
+          { name: { contains: query.search, mode: 'insensitive' as const } },
+          { description: { contains: query.search, mode: 'insensitive' as const } },
+        ] }
+        : {};
+      const [items, total] = await Promise.all([
+        prisma.menuItem.findMany({
+          where,
+          include: { category: true },
+          orderBy: { name: 'asc' },
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
+        }),
+        prisma.menuItem.count({ where }),
+      ]);
+      res.json({ items, page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) });
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.post('/menu', requireAuth, requireRole(RoleName.ADMIN), async (req, res, next) => {

@@ -17,11 +17,12 @@ This record distinguishes checks completed against the live deployment from chec
 
 ## Current source checks
 
-- `npm test`: backend (28 tests) and frontend (11 tests) pass, 39 total.
-- `npm run build --workspace=frontend`: TypeScript and production frontend build pass.
-- `npm run lint --workspace=frontend`: exits successfully with existing warnings for `Date.now` during render and a state update in an effect.
+- `npm test`: backend (30 tests) and frontend (13 tests) pass, 43 total.
+- `npm run build`: backend and frontend builds pass. Vite reports a non-blocking 759.61 kB main JavaScript chunk (224.28 kB gzip), above its 500 kB advisory threshold.
+- `npm run lint --workspace=frontend`: passes without lint warnings.
 - `docs/openapi.yaml` parses successfully.
-- `git diff --check` passes.
+- `git diff --check -- . ':!docs/technical-report.pdf'` passes for source and documentation; generated PDF bytes are excluded from this whitespace check.
+- `npx prisma validate --schema backend/prisma/schema.prisma` passes. A local `prisma migrate status` attempt could not connect to `localhost:5432`; the live deployment's two applied migrations were verified in the prior production check.
 - The updated secondary text color `#70695f` has a minimum 4.76:1 contrast ratio against the audited light backgrounds.
 - Automated route scans and focus checks are not a complete WCAG certification.
 
@@ -39,5 +40,7 @@ This record distinguishes checks completed against the live deployment from chec
 - Public pages returned no browser console errors during the route scans.
 - Form controls on the audited public routes had associated labels or accessible names.
 - Authenticated Checkout, Orders, Dashboard and dashboard tables require an existing role account for final live interaction verification.
+- The order tracking page now distinguishes its loading, error, and empty states. Automated regression coverage is in `frontend/src/production-readiness.test.tsx`.
+- Admin menu management now reads the complete inventory, including unavailable dishes, and supports item creation and availability toggling. Backend authorization and create behavior are covered by `backend/src/app.test.ts`.
 - No dialog component is currently implemented as a modal in the audited application; no modal-specific dialog ARIA claim is made.
 - Screen-reader, manual keyboard-only, and full color-contrast certification remain manual checks.

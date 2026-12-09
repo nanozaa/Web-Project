@@ -159,4 +159,82 @@ describe('production readiness flows', () => {
     expect(await screen.findByRole('heading', { name: 'Good evening, team.' })).toBeTruthy();
     expect(await screen.findByText('No orders match these filters.')).toBeTruthy();
   });
+
+  it('lets admins restore unavailable dishes and create menu items', async () => {
+    const hiddenItem = {
+      id: 'hidden-dish',
+      name: 'Hidden Dish',
+      slug: 'hidden-dish',
+      description: 'Dish currently not offered.',
+      price: 20,
+      imageUrl: 'https://example.com/hidden.jpg',
+      available: false,
+      category: { name: 'Mains', slug: 'mains' },
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/analytics/daily-reports')) return Promise.resolve(response({ items: [] }));
+      if (url.includes('/analytics')) return Promise.resolve(response({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0, customers: 0, popularDishes: [] }));
+      if (url.includes('/reservations')) return Promise.resolve(response([]));
+      if (url.includes('/admin/menu')) return Promise.resolve(response({ items: [hiddenItem], page: 1, limit: 50, total: 1, pages: 1 }));
+      if (url.includes('/categories')) return Promise.resolve(response([{ id: 'category-1', name: 'Mains' }]));
+      if (url.includes('/orders')) return Promise.resolve(response({ items: [], page: 1, limit: 10, total: 0, pages: 0 }));
+      if (url.includes('/menu/hidden-dish') && init?.method === 'PATCH') {
+        return Promise.resolve(response({ ...hiddenItem, available: true }));
+      }
+      if (url.endsWith('/menu') && init?.method === 'POST') {
+        return Promise.resolve(response({
+          id: 'new-dish',
+          name: 'New Dish',
+          slug: 'new-dish',
+          description: 'A new seasonal test dish.',
+          price: 22,
+          imageUrl: 'https://example.com/new-dish.jpg',
+          available: true,
+          category: { name: 'Mains', slug: 'mains' },
+        }, 201));
+      }
+      return Promise.resolve(response({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    useStore.setState({ user: { id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'ADMIN' } });
+    window.history.replaceState({}, '', '/dashboard');
+
+    render(<App />);
+
+    const restoreButton = await screen.findByRole('button', { name: 'Mark available' });
+    fireEvent.click(restoreButton);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/menu/hidden-dish'),
+      expect.objectContaining({ method: 'PATCH' }),
+    ));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mark unavailable' })).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'category-1' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New Dish' } });
+    fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'new-dish' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A new seasonal test dish.' } });
+    fireEvent.change(screen.getByLabelText('Price'), { target: { value: '22' } });
+    fireEvent.change(screen.getByLabelText('Image URL'), { target: { value: 'https://example.com/new-dish.jpg' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add menu item' }));
+    expect(await screen.findByText('Menu item created.')).toBeTruthy();
+    expect(screen.getByText('New Dish')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/menu$/), expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('shows order-loading errors instead of an empty-order message', async () => {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/auth/refresh')) return Promise.resolve(response({ message: 'Refresh token missing' }, 401));
+      if (url.includes('/orders')) return Promise.resolve(response({ message: 'Orders are unavailable' }, 503));
+      return Promise.resolve(response({}));
+    }));
+    useStore.setState({ user: { id: 'customer-1', name: 'Customer', email: 'customer@example.com', role: 'CUSTOMER' } });
+    window.history.replaceState({}, '', '/orders');
+
+    render(<App />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Orders are unavailable');
+    expect(screen.queryByText('No orders yet')).toBeNull();
+  });
 });
