@@ -160,6 +160,32 @@ describe('production readiness flows', () => {
     expect(await screen.findByText('No orders match these filters.')).toBeTruthy();
   });
 
+  it('shares one refresh request across concurrent dashboard loads after reload', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/auth/refresh')) return Promise.resolve(response({ accessToken: 'fresh-access-token' }));
+      const headers = init?.headers as Record<string, string> | undefined;
+      if (!headers?.Authorization) return Promise.resolve(response({ message: 'Authentication required' }, 401));
+      if (url.includes('/analytics/daily-reports')) return Promise.resolve(response({ items: [] }));
+      if (url.includes('/analytics')) return Promise.resolve(response({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0, customers: 0, popularDishes: [] }));
+      if (url.includes('/reservations')) return Promise.resolve(response([]));
+      if (url.includes('/admin/menu')) return Promise.resolve(response({ items: [], page: 1, limit: 50, total: 0, pages: 0 }));
+      if (url.includes('/categories')) return Promise.resolve(response([]));
+      if (url.includes('/orders')) return Promise.resolve(response({ items: [], page: 1, limit: 10, total: 0, pages: 0 }));
+      return Promise.resolve(response({}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    useStore.setState({ user: { id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'ADMIN' }, accessToken: '' });
+    window.history.replaceState({}, '', '/dashboard');
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Good evening, team.' })).toBeTruthy();
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))).toHaveLength(1));
+    expect(screen.getByRole('link', { name: 'Account' })).toBeTruthy();
+    expect(useStore.getState().accessToken).toBe('fresh-access-token');
+  });
+
   it('lets admins restore unavailable dishes and create menu items', async () => {
     const hiddenItem = {
       id: 'hidden-dish',

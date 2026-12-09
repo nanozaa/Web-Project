@@ -6,6 +6,26 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useStore, type MenuItem } from './store';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+let refreshInFlight: Promise<string | null> | null = null;
+
+function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    }).then(async response => {
+      if (!response.ok) return null;
+      const body = await response.json() as { accessToken?: string };
+      if (typeof body.accessToken !== 'string' || !body.accessToken) return null;
+      useStore.setState({ accessToken: body.accessToken });
+      return body.accessToken;
+    }).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
 
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   async function request(withAccessToken = true): Promise<Response> {
@@ -19,14 +39,8 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response = await request();
   if (response.status === 401 && path !== '/auth/login' && path !== '/auth/register' && path !== '/auth/refresh') {
     try {
-      const refresh = await fetch(`${API}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (refresh.ok) {
-        const body = await refresh.json();
-        if (body.accessToken) useStore.setState({ accessToken: body.accessToken });
+      const accessToken = await refreshAccessToken();
+      if (accessToken) {
         response = await request();
       } else {
         useStore.setState({ user: null, accessToken: '' });
