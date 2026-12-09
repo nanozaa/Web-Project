@@ -24,7 +24,7 @@ Status meanings: **PASS**, **FAIL**, **BLOCKED** (waiting for credentials/access
 | Seed scripts | PASS | [seed.ts](/D:/Projects/JRN/Web/backend/prisma/seed.ts), [seed-menu.ts](/D:/Projects/JRN/Web/backend/prisma/seed-menu.ts), [seed-demo-users.ts](/D:/Projects/JRN/Web/backend/prisma/seed-demo-users.ts); production demo roles provisioned and password hashes verified on 2026-12-09 | Test each role through the live frontend |
 | Strategic database indexes | PASS | Schema indexes for roles, menus, orders, reservations, reviews and notifications | None |
 | OWASP protections | PASS | Prisma, Zod, bcrypt, JWT, Helmet, CORS and rate limiting | Final external penetration test not claimed |
-| 15+ automated tests | PASS | Backend 31/31 and frontend 13/13, 44 total | None |
+| 15+ automated tests | PASS | Backend 31/31 and frontend 14/14, 45 total | None |
 | GitHub/GitLab commit history | PASS | 18 GitHub contributors entries, meaningful commit history | Team contribution verification remains separate |
 | Feature branches and PRs | FAIL | Only `main` exists locally/remotely; GitHub PR list is empty | Create real feature branches and reviewed PRs |
 | Live HTTPS frontend/backend/cloud DB | PASS | Live frontend/API/health and Neon migration state verified | None |

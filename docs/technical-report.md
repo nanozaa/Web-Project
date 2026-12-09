@@ -94,6 +94,8 @@ See [openapi.yaml](./openapi.yaml) and Swagger UI.
 
 Registration hashes passwords with bcrypt. Login issues a 15-minute access JWT and a 7-day refresh token stored only as a SHA-256 hash in PostgreSQL. The refresh cookie is HTTP-only; production uses `Secure` and `SameSite=None` for the separate Vercel frontend/API domains, while local development retains `SameSite=Lax`. The production refresh endpoint accepts only the configured frontend `Origin`. Refresh revokes the used token and stores a replacement hash.
 
+After a page reload, concurrent protected API requests share one in-flight refresh operation so they do not race refresh-token rotation.
+
 Backend middleware verifies JWTs and role membership. Customers are restricted to their own private orders and reservations. Staff and administrators may manage operational records. Administrator-only menu creation/deletion and staff/admin menu updates are enforced on the server.
 
 ## 13. Security implementation
@@ -131,14 +133,14 @@ Backend testing uses Jest and Supertest. Frontend testing uses Vitest and Testin
 Actual final source verification:
 
 - Backend: 31 tests passing
-- Frontend: 13 tests passing
-- Total: 44 tests passing
+- Frontend: 14 tests passing
+- Total: 45 tests passing
 - Backend build: passing
-- Frontend build: passing; Vite reports a 759.61 kB main JavaScript chunk (224.28 kB gzip), above its 500 kB advisory threshold
+- Frontend build: passing; Vite reports a 759.75 kB main JavaScript chunk (224.36 kB gzip), above its 500 kB advisory threshold
 - Frontend lint: passing
 - Prisma validation: passing
 - Production migration status: two applied migrations were verified during the live deployment check. The local migration-status check in this final run was blocked because the configured `localhost:5432` database was unavailable.
-- Production reload retest for the refresh-cookie fix is pending deployment.
+- The production Admin login and two consecutive browser reloads were verified after deployment: each reload sent the HTTP-only refresh cookie, `/auth/refresh` returned HTTP 200, and the dashboard remained signed in.
 
 ## 16. Deployment architecture
 
