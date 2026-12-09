@@ -14,6 +14,7 @@ from reportlab.platypus import (
     TableStyle,
     PageBreak,
     Flowable,
+    Image as ReportImage,
 )
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
@@ -96,11 +97,15 @@ styles = getSampleStyleSheet()
 styles.add(ParagraphStyle(name="ReportTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=22,
                           leading=26, textColor=colors.HexColor("#741f35"), alignment=TA_CENTER, spaceAfter=18))
 styles.add(ParagraphStyle(name="ReportH1", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=16,
-                          leading=20, textColor=colors.HexColor("#741f35"), spaceBefore=14, spaceAfter=7))
+                          leading=20, textColor=colors.HexColor("#741f35"), spaceBefore=14, spaceAfter=7,
+                          keepWithNext=True))
 styles.add(ParagraphStyle(name="ReportH2", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12,
-                          leading=15, textColor=colors.HexColor("#625d55"), spaceBefore=9, spaceAfter=5))
+                          leading=15, textColor=colors.HexColor("#625d55"), spaceBefore=9, spaceAfter=5,
+                          keepWithNext=True))
 styles.add(ParagraphStyle(name="ReportBody", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.5,
                           leading=13, textColor=colors.HexColor("#292826"), spaceAfter=6))
+styles.add(ParagraphStyle(name="ReportTableHeader", parent=styles["ReportBody"], fontName="Helvetica-Bold",
+                          textColor=colors.white))
 styles.add(ParagraphStyle(name="ReportBullet", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.5,
                           leading=13, leftIndent=14, firstLineIndent=-8, bulletIndent=5, spaceAfter=3))
 
@@ -137,7 +142,11 @@ while i < len(lines):
             rows.append(cells)
             i += 1
         if rows:
-            table = Table([[Paragraph(c, styles["ReportBody"]) for c in row] for row in rows], repeatRows=1, hAlign="LEFT")
+            table_rows = [
+                [Paragraph(c, styles["ReportTableHeader"] if row_index == 0 else styles["ReportBody"]) for c in row]
+                for row_index, row in enumerate(rows)
+            ]
+            table = Table(table_rows, repeatRows=1, hAlign="LEFT")
             table.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#741f35")),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -153,13 +162,30 @@ while i < len(lines):
             story.append(Spacer(1, 5))
         continue
     elif line.startswith("- "):
-        story.append(Paragraph("• " + clean_inline(line[2:].strip()), styles["ReportBullet"]))
+        story.append(Paragraph("- " + clean_inline(line[2:].strip()), styles["ReportBullet"]))
     elif line.startswith("1. ") or re.match(r"^\d+\.\s", line):
         story.append(Paragraph(clean_inline(line), styles["ReportBullet"]))
     elif line.startswith("![Savoria system architecture]"):
         story.append(Spacer(1, 4))
         story.append(ArchitectureDiagram(470, 170))
         story.append(Spacer(1, 5))
+    elif line.startswith("!["):
+        match = re.fullmatch(r"!\[([^\]]+)\]\(([^)]+)\)", line)
+        if not match:
+            raise ValueError(f"Invalid report image reference: {line}")
+        image_path = (ROOT / match.group(2)).resolve()
+        if ROOT not in image_path.parents or not image_path.is_file():
+            raise FileNotFoundError(f"Report image is missing or outside docs/: {image_path}")
+        image = ReportImage(str(image_path))
+        max_width = A4[0] - 32 * mm
+        max_height = A4[1] - 60 * mm
+        scale = min(max_width / image.imageWidth, max_height / image.imageHeight)
+        image.drawWidth = image.imageWidth * scale
+        image.drawHeight = image.imageHeight * scale
+        image.hAlign = "CENTER"
+        story.append(image)
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph(clean_inline(match.group(1)), styles["ReportBody"]))
     else:
         story.append(Paragraph(clean_inline(line), styles["ReportBody"]))
     i += 1

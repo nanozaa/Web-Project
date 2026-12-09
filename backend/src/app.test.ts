@@ -1,5 +1,6 @@
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import { RoleName } from '@prisma/client';
 import { createApp, getJwtSecrets, prisma, requireRole, signAccess } from './app';
 
@@ -266,6 +267,67 @@ describe('Savoria API', () => {
   it('requires a refresh token for refresh requests', async () => {
     const res = await request(app).post('/api/v1/auth/refresh');
     expect(res.status).toBe(401);
+  });
+
+  it('uses cross-site production refresh cookies and rejects untrusted refresh origins', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousClientUrl = process.env.CLIENT_URL;
+    process.env.NODE_ENV = 'production';
+    process.env.CLIENT_URL = 'https://savoria-website.vercel.app';
+    const user = {
+      id: 'admin-1',
+      email: 'admin@example.com',
+      name: 'Admin',
+      passwordHash: 'password-hash',
+      role: { name: RoleName.ADMIN },
+    };
+    const userSpy = jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(user as never);
+    const compareSpy = jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true);
+    const createSpy = jest.spyOn(prisma.refreshToken, 'create').mockResolvedValue({} as never);
+    const findSpy = jest.spyOn(prisma.refreshToken, 'findFirst').mockResolvedValue({
+      id: 'refresh-1',
+      tokenHash: 'token-hash',
+      userId: 'admin-1',
+      revoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as never);
+    const updateSpy = jest.spyOn(prisma.refreshToken, 'update').mockResolvedValue({} as never);
+
+    try {
+      const login = await request(app).post('/api/v1/auth/login')
+        .set('Origin', 'https://savoria-website.vercel.app')
+        .send({ email: user.email, password: 'valid-password' });
+      expect(login.status).toBe(200);
+      expect(login.headers['set-cookie'][0]).toMatch(/HttpOnly/i);
+      expect(login.headers['set-cookie'][0]).toMatch(/Secure/i);
+      expect(login.headers['set-cookie'][0]).toMatch(/SameSite=None/i);
+
+      const refreshCookie = String(login.headers['set-cookie'][0]).split(';', 1)[0];
+      expect(refreshCookie).toMatch(/^refreshToken=/);
+      const denied = await request(app).post('/api/v1/auth/refresh')
+        .set('Origin', 'https://untrusted.example')
+        .set('Cookie', refreshCookie);
+      expect(denied.status).toBe(403);
+      expect(findSpy).not.toHaveBeenCalled();
+
+      const refresh = await request(app).post('/api/v1/auth/refresh')
+        .set('Origin', 'https://savoria-website.vercel.app')
+        .set('Cookie', refreshCookie);
+      expect(refresh.status).toBe(200);
+      expect(refresh.headers['set-cookie'][0]).toMatch(/HttpOnly/i);
+      expect(refresh.headers['set-cookie'][0]).toMatch(/Secure/i);
+      expect(refresh.headers['set-cookie'][0]).toMatch(/SameSite=None/i);
+    } finally {
+      userSpy.mockRestore();
+      compareSpy.mockRestore();
+      createSpy.mockRestore();
+      findSpy.mockRestore();
+      updateSpy.mockRestore();
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousClientUrl === undefined) delete process.env.CLIENT_URL;
+      else process.env.CLIENT_URL = previousClientUrl;
+    }
   });
 
   it('blocks customer access to staff reservation updates', async () => {

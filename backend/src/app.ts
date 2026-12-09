@@ -60,6 +60,23 @@ export function requireRole(...roles: RoleName[]) {
   };
 }
 
+function refreshCookieOptions() {
+  const production = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: production,
+    sameSite: production ? 'none' as const : 'lax' as const,
+    path: '/',
+  };
+}
+
+function requireClientOrigin(req: Request, res: Response, next: NextFunction) {
+  if (process.env.NODE_ENV !== 'production') return next();
+  const clientOrigin = new URL(process.env.CLIENT_URL || 'http://localhost:5173').origin;
+  if (req.get('origin') !== clientOrigin) return res.status(403).json({ message: 'Untrusted request origin' });
+  next();
+}
+
 const openApi = {
   openapi: '3.1.0',
   info: { title: 'Savoria Restaurant API', version: '1.1.0', description: 'REST API for customer ordering and restaurant operations.' },
@@ -263,7 +280,7 @@ export function createApp() {
       const accessToken = signAccess(user.id, user.role.name);
       const refreshToken = signRefresh(user.id);
       await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
-      res.cookie('refreshToken', refreshToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 7 * 86400000 });
+      res.cookie('refreshToken', refreshToken, { ...refreshCookieOptions(), maxAge: 7 * 86400000 });
       res.json({ accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role.name } });
     } catch (error) { next(error); }
   });
@@ -271,11 +288,11 @@ export function createApp() {
   router.post('/auth/logout', requireAuth, async (req: AuthRequest, res) => {
     const token = req.cookies?.refreshToken;
     if (token) await prisma.refreshToken.updateMany({ where: { tokenHash: crypto.createHash('sha256').update(token).digest('hex') }, data: { revoked: true } });
-    res.clearCookie('refreshToken');
+    res.clearCookie('refreshToken', refreshCookieOptions());
     res.status(204).send();
   });
 
-  router.post('/auth/refresh', async (req, res, next) => {
+  router.post('/auth/refresh', requireClientOrigin, async (req, res, next) => {
     try {
       const token = req.cookies?.refreshToken;
       if (!token) return res.status(401).json({ message: 'Refresh token missing' });
@@ -288,7 +305,7 @@ export function createApp() {
       await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
       const newRefresh = signRefresh(user.id);
       await prisma.refreshToken.create({ data: { tokenHash: crypto.createHash('sha256').update(newRefresh).digest('hex'), userId: user.id, expiresAt: new Date(Date.now() + 7 * 86400000) } });
-      res.cookie('refreshToken', newRefresh, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 7 * 86400000 });
+      res.cookie('refreshToken', newRefresh, { ...refreshCookieOptions(), maxAge: 7 * 86400000 });
       res.json({ accessToken: signAccess(user.id, user.role.name) });
     } catch (error) { next(error); }
   });

@@ -109,7 +109,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs backend API tests and frontend route-guard/readiness tests. The suite currently contains 30 backend tests and 13 frontend tests, including role restrictions, server-side filtering/pagination, admin menu creation/availability, order failure states, and daily report authorization/generation.
+`npm test` runs backend API tests and frontend route-guard/readiness tests. The suite currently contains 31 backend tests and 13 frontend tests, including role restrictions, server-side filtering/pagination, production refresh-cookie/origin behavior, admin menu creation/availability, order failure states, and daily report authorization/generation.
 
 Project deliverables: [SRS](docs/SRS.md), [ERD](docs/ERD.md), [OpenAPI contract](docs/openapi.yaml), [requirements checklist](docs/requirements-checklist.md), [final technical report](docs/technical-report.pdf), [technical report source](docs/technical-report.md), [Stripe verification procedure](docs/stripe-verification.md), [Vercel Cron procedure](docs/vercel-cron-verification.md), [verification record](docs/verification.md), and [low-fidelity wireframes](docs/wireframes.md). Contribution and branch workflow: [CONTRIBUTING.md](CONTRIBUTING.md).
 

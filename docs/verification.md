@@ -17,7 +17,7 @@ This record distinguishes checks completed against the live deployment from chec
 
 ## Current source checks
 
-- `npm test`: backend (30 tests) and frontend (13 tests) pass, 43 total.
+- `npm test`: backend (31 tests) and frontend (13 tests) pass, 44 total.
 - `npm run build`: backend and frontend builds pass. Vite reports a non-blocking 759.61 kB main JavaScript chunk (224.28 kB gzip), above its 500 kB advisory threshold.
 - `npm run lint --workspace=frontend`: passes without lint warnings.
 - `docs/openapi.yaml` parses successfully.
@@ -28,19 +28,22 @@ This record distinguishes checks completed against the live deployment from chec
 
 ## Outstanding evaluation checks
 
-- Production customer, staff, and administrator accounts have not been provisioned; role flows still need demonstration using unique non-default credentials.
+- Production customer, staff, and administrator accounts were provisioned on the configured remote Neon database on 2026-12-09. Their roles and password hashes were verified. The addresses use reserved example.com aliases, so they cannot receive password-reset email; sign-in and role journeys still need a live frontend check.
 - Stripe test keys and a webhook signing secret are not configured. Card checkout and webhook verification are pending; cash on delivery remains available.
 - SMTP settings are not configured, so contact email delivery is pending.
 - Full accessibility certification and production evidence for the advanced workflows remain outstanding.
-- Submission metadata, instructor access, team contribution evidence, the final technical report, and the live oral defense require the actual course/team and instructor details.
+- Submission metadata, instructor access, team contribution evidence, and the live oral defense require the actual course/team and instructor details.
 
 ## Deeper responsive and accessibility review
 
 - Live Playwright browser checks found no horizontal overflow on public Home, Menu, Login, Reservations, Contact, and Cart routes at 375px, 768px, and 1440px.
 - Public pages returned no browser console errors during the route scans.
 - Form controls on the audited public routes had associated labels or accessible names.
-- Authenticated Checkout, Orders, Dashboard and dashboard tables require an existing role account for final live interaction verification.
+- Five genuine production screenshots were captured on 2026-12-09 at 1440x1000, 768x1024, and 375x812 and embedded in the technical report. No form was submitted; authenticated Checkout, Orders, and Dashboard views remain unverified.
+- Authenticated Checkout, Orders, Dashboard and dashboard tables require sign-in with the provisioned role accounts for final live interaction verification.
 - The order tracking page now distinguishes its loading, error, and empty states. Automated regression coverage is in `frontend/src/production-readiness.test.tsx`.
 - Admin menu management now reads the complete inventory, including unavailable dishes, and supports item creation and availability toggling. Backend authorization and create behavior are covered by `backend/src/app.test.ts`.
+- On 2026-12-09, a live sign-in returned HTTP 200, but reload sent the browser to `/login`: the refresh cookie was `SameSite=Lax`, was omitted from the cross-site request to the separate Vercel API origin, and `/auth/refresh` returned 401.
+- The source fix sets production refresh cookies to `SameSite=None; Secure`, keeps local cookies `SameSite=Lax`, and checks the production refresh request `Origin` against `CLIENT_URL`. Backend regression tests cover login/rotation cookie attributes and rejection of an untrusted origin. Live post-deployment reload verification remains pending.
 - No dialog component is currently implemented as a modal in the audited application; no modal-specific dialog ARIA claim is made.
 - Screen-reader, manual keyboard-only, and full color-contrast certification remain manual checks.

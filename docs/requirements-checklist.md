@@ -21,23 +21,23 @@ Status meanings: **PASS**, **FAIL**, **BLOCKED** (waiting for credentials/access
 | 6+ normalized entities | PASS | 13+ Prisma models | None |
 | One-to-many and many-to-many | PASS | Prisma relations and meaningful OrderItem/Review link entities | None |
 | Foreign keys and migrations | PASS | Schema and migrations; live migration status is up to date | None |
-| Seed scripts | PASS | [seed.ts](/D:/Projects/JRN/Web/backend/prisma/seed.ts), [seed-menu.ts](/D:/Projects/JRN/Web/backend/prisma/seed-menu.ts), [seed-demo-users.ts](/D:/Projects/JRN/Web/backend/prisma/seed-demo-users.ts) | Provision production accounts |
+| Seed scripts | PASS | [seed.ts](/D:/Projects/JRN/Web/backend/prisma/seed.ts), [seed-menu.ts](/D:/Projects/JRN/Web/backend/prisma/seed-menu.ts), [seed-demo-users.ts](/D:/Projects/JRN/Web/backend/prisma/seed-demo-users.ts); production demo roles provisioned and password hashes verified on 2026-12-09 | Test each role through the live frontend |
 | Strategic database indexes | PASS | Schema indexes for roles, menus, orders, reservations, reviews and notifications | None |
 | OWASP protections | PASS | Prisma, Zod, bcrypt, JWT, Helmet, CORS and rate limiting | Final external penetration test not claimed |
-| 15+ automated tests | PASS | Backend 30/30 and frontend 13/13, 43 total | None |
+| 15+ automated tests | PASS | Backend 31/31 and frontend 13/13, 44 total | None |
 | GitHub/GitLab commit history | PASS | 18 GitHub contributors entries, meaningful commit history | Team contribution verification remains separate |
 | Feature branches and PRs | FAIL | Only `main` exists locally/remotely; GitHub PR list is empty | Create real feature branches and reviewed PRs |
 | Live HTTPS frontend/backend/cloud DB | PASS | Live frontend/API/health and Neon migration state verified | None |
 | Automated CI/CD on push to main | PASS | [ci.yml](/D:/Projects/JRN/Web/.github/workflows/ci.yml); recent GitHub runs succeeded | None |
 | README live URLs and architecture | PASS | [README.md](/D:/Projects/JRN/Web/README.md) | None |
-| README demo credentials | BLOCKED | Safe provisioning instructions exist; production passwords are intentionally absent | Securely provision and distribute role accounts |
-| Final technical report | BLOCKED | [technical-report.md](/D:/Projects/JRN/Web/docs/technical-report.md) and [technical-report.pdf](/D:/Projects/JRN/Web/docs/technical-report.pdf) | Replace screenshot placeholders with genuine evidence images |
+| README demo credentials | BLOCKED | Safe provisioning instructions exist; production accounts were created with reserved example.com aliases and credentials were shared privately; passwords are intentionally absent from Git | Test each role; use controlled mailboxes instead if password recovery is needed |
+| Final technical report | BLOCKED | [technical-report.md](/D:/Projects/JRN/Web/docs/technical-report.md) and [technical-report.pdf](/D:/Projects/JRN/Web/docs/technical-report.pdf); five genuine production-page screenshots are embedded | Capture authenticated Checkout, Orders, and Dashboard screens using the provisioned roles; add final submission metadata |
 
 ## Grading rubric mapping
 
 | Criterion | Marks | Status | Evidence |
 |---|---:|---|---|
-| 1. System Design & Documentation | 10 | BLOCKED | SRS, ERD, OpenAPI, wireframes and PDF report exist. Replace PDF screenshot placeholders and add final submission metadata |
+| 1. System Design & Documentation | 10 | BLOCKED | SRS, ERD, OpenAPI, wireframes and PDF report with five genuine production screenshots exist. Authenticated screens and final submission metadata remain |
 | 2. Frontend Engineering & UI/UX | 15 | BLOCKED | Live public pages pass initial viewport and no-overflow checks; authenticated role screens and full accessibility need final manual verification |
 | 3. Backend API & Database Depth | 20 | PASS | Versioned Express API, Prisma schema/migrations, server-side pagination/filtering and seed scripts |
 | 4. Advanced Features & Complexity | 15 | BLOCKED | Socket.IO, cron and Stripe code/config exist; Stripe and cron require real production evidence |
@@ -56,14 +56,14 @@ Status meanings: **PASS**, **FAIL**, **BLOCKED** (waiting for credentials/access
 
 ## Remaining manual actions only
 
-1. Provision unique production demo accounts and test Customer, Staff and Admin journeys.
+1. Sign in with the provisioned demo accounts and test Customer, Staff and Admin journeys; the example.com aliases cannot receive password-reset email.
 2. Configure Stripe test credentials and execute [stripe-verification.md](/D:/Projects/JRN/Web/docs/stripe-verification.md).
 3. Confirm a real Vercel Cron invocation using [vercel-cron-verification.md](/D:/Projects/JRN/Web/docs/vercel-cron-verification.md).
 4. Verify Checkout, Orders and Dashboard at 375px, 768px and 1440px with role accounts.
 5. Complete keyboard-only, screen-reader and manual contrast verification.
 6. Create real feature branches and reviewed pull requests.
 7. Add the actual team as GitHub collaborators and preserve their verified contribution history.
-8. Replace PDF screenshot placeholders with genuine final screenshots.
+8. Capture genuine Checkout, Orders, and Dashboard screenshots using the provisioned roles; do not substitute mockups.
 9. Add Youssef's student ID when confirmed.
 10. Add the instructor as repository collaborator and prepare the submission archive.
 
@@ -94,9 +94,7 @@ Implemented during this pass:
 
 Remaining external/manual items:
 
-- Provision unique production demo accounts
 - Configure Stripe test keys and webhook signing secret
 - Configure SMTP credentials
 - Verify hosted Stripe webhook and scheduled cron execution
-- Configure SMTP and verify contact email delivery if email is required for the submission
 - Complete final 375px, 768px, and 1440px interaction checks for every flow
