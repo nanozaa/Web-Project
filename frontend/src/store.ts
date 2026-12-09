@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 export type MenuItem = {
   id: string; name: string; slug: string; description: string; price: number; imageUrl: string;
-  category?: { name: string; slug: string }; featured?: boolean;
+  category?: { name: string; slug: string }; featured?: boolean; available?: boolean;
 };
 type CartItem = MenuItem & { quantity: number };
 type AuthUser = { id: string; name: string; email: string; role: 'CUSTOMER' | 'STAFF' | 'ADMIN' } | null;
@@ -34,5 +34,15 @@ export const useStore = create<Store>()(persist((set, get) => ({
   user: null,
   accessToken: '',
   setAuth: (user, accessToken) => set({ user, accessToken }),
-  logout: () => set({ user: null, accessToken: '' }),
-}), { name: 'savoria-store' }));
+  logout: () => {
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+    void fetch(`${apiUrl}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: get().accessToken ? { Authorization: `Bearer ${get().accessToken}` } : undefined,
+    }).catch(() => undefined).finally(() => set({ user: null, accessToken: '' }));
+  },
+}), {
+  name: 'savoria-store',
+  partialize: state => ({ cart: state.cart, user: state.user }),
+}));

@@ -17,7 +17,7 @@ This record distinguishes checks completed against the live deployment from chec
 
 ## Current source checks
 
-- `npm test`: backend (26 tests) and frontend (9 tests) pass.
+- `npm test`: backend (28 tests) and frontend (11 tests) pass, 39 total.
 - `npm run build --workspace=frontend`: TypeScript and production frontend build pass.
 - `npm run lint --workspace=frontend`: exits successfully with existing warnings for `Date.now` during render and a state update in an effect.
 - `docs/openapi.yaml` parses successfully.
@@ -32,3 +32,12 @@ This record distinguishes checks completed against the live deployment from chec
 - SMTP settings are not configured, so contact email delivery is pending.
 - Full accessibility certification and production evidence for the advanced workflows remain outstanding.
 - Submission metadata, instructor access, team contribution evidence, the final technical report, and the live oral defense require the actual course/team and instructor details.
+
+## Deeper responsive and accessibility review
+
+- Live Playwright browser checks found no horizontal overflow on public Home, Menu, Login, Reservations, Contact, and Cart routes at 375px, 768px, and 1440px.
+- Public pages returned no browser console errors during the route scans.
+- Form controls on the audited public routes had associated labels or accessible names.
+- Authenticated Checkout, Orders, Dashboard and dashboard tables require an existing role account for final live interaction verification.
+- No dialog component is currently implemented as a modal in the audited application; no modal-specific dialog ARIA claim is made.
+- Screen-reader, manual keyboard-only, and full color-contrast certification remain manual checks.

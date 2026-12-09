@@ -118,4 +118,45 @@ describe('production readiness flows', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Contact form is unavailable.');
     expect(screen.queryByText('Thank you. Your message has been sent.')).toBeNull();
   });
+
+  it('adds a menu item to the cart and updates the cart count', async () => {
+    const item = {
+      id: 'item-cart',
+      name: 'Test Pasta',
+      slug: 'test-pasta',
+      description: 'Fresh pasta with herbs.',
+      price: 18,
+      imageUrl: 'https://example.com/pasta.jpg',
+      category: { name: 'Mains', slug: 'mains' },
+    };
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => Promise.resolve(
+      response(String(input).includes('/categories') ? [] : { items: [item] }),
+    )));
+    window.history.replaceState({}, '', '/menu');
+
+    render(<App />);
+    await screen.findByRole('heading', { name: item.name });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Test Pasta to cart' }));
+
+    expect(screen.getByRole('link', { name: 'Cart with 1 items' })).toBeTruthy();
+  });
+
+  it('renders dashboard loading and empty states for staff', async () => {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/analytics/daily-reports')) return Promise.resolve(response({ items: [] }));
+      if (url.includes('/analytics')) return Promise.resolve(response({ totalRevenue: 0, totalOrders: 0, averageOrderValue: 0, customers: 0, popularDishes: [] }));
+      if (url.includes('/reservations')) return Promise.resolve(response([]));
+      if (url.includes('/menu')) return Promise.resolve(response({ items: [] }));
+      if (url.includes('/orders')) return Promise.resolve(response({ items: [], page: 1, limit: 10, total: 0, pages: 0 }));
+      return Promise.resolve(response({}));
+    }));
+    useStore.setState({ user: { id: 'staff-1', name: 'Staff', email: 'staff@example.com', role: 'STAFF' } });
+    window.history.replaceState({}, '', '/dashboard');
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Good evening, team.' })).toBeTruthy();
+    expect(await screen.findByText('No orders match these filters.')).toBeTruthy();
+  });
 });

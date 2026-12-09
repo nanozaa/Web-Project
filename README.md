@@ -43,6 +43,18 @@ Live production URLs:
 
 Both Vercel projects are connected to `nanozaa/Web-Project` on the `main` branch. The frontend root is `frontend` and the API root is `backend`; pushes to `main` trigger production deployments after GitHub Actions CI.
 
+## Team Members
+
+| No. | Student Name | Student ID |
+|---|---|---|
+| 1 | Hamza Mohamed | 692400194 |
+| 2 | Nancy Hesham | 692400616 |
+| 3 | Jasmine Mounir | 692400602 |
+| 4 | Rahma Hussien | 692400653 |
+| 5 | Youssef | Pending |
+
+These are the submitted team details. Repository commits and individual contributions must be confirmed by the team and must not be inferred from this section.
+
 ## Local setup
 
 ```bash
@@ -76,6 +88,20 @@ These shared credentials are for a disposable local development database only:
 
 The production login page does not display these credentials. To create production demo roles, set unique email addresses and three different passwords of at least 20 characters in `backend/.env` using the `DEMO_*` variables, then run `npm run seed:demo-users` from `backend`. The script only creates missing accounts and never resets existing passwords. Do not commit the populated environment file.
 
+### Safe demo-account provisioning
+
+1. Never use the shared local passwords or the destructive `npm run seed` command on production.
+2. Put unique values in the six `DEMO_*` variables in `backend/.env`; keep that file untracked.
+3. Run:
+
+   ```bash
+   cd backend
+   npm run seed:demo-users
+   ```
+
+4. Share the credentials securely with the evaluator or team; do not publish passwords in GitHub, README, issue trackers, or screenshots.
+5. Test one account in the Customer, Staff, and Admin roles. The script creates missing accounts, does not reset existing passwords, and rejects two accounts with the same password.
+
 ## Quality checks
 
 ```bash
@@ -85,7 +111,7 @@ npm run build
 
 `npm test` runs backend API tests and frontend route-guard/readiness tests. The backend tests cover health, validation, authentication, RBAC, menu retrieval/filtering, order query behavior, and daily report authorization/generation.
 
-Project deliverables: [SRS](docs/SRS.md), [ERD](docs/ERD.md), [OpenAPI contract](docs/openapi.yaml), and [low-fidelity wireframes](docs/wireframes.md).
+Project deliverables: [SRS](docs/SRS.md), [ERD](docs/ERD.md), [OpenAPI contract](docs/openapi.yaml), [requirements checklist](docs/requirements-checklist.md), [final technical report](docs/technical-report.pdf), [technical report source](docs/technical-report.md), [Stripe verification procedure](docs/stripe-verification.md), [Vercel Cron procedure](docs/vercel-cron-verification.md), [verification record](docs/verification.md), and [low-fidelity wireframes](docs/wireframes.md). Contribution and branch workflow: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Production deployment
 

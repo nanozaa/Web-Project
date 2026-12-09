@@ -148,6 +148,31 @@ describe('Savoria API', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects an address that does not belong to the authenticated customer', async () => {
+    const findAddressSpy = jest.spyOn(prisma.address, 'findFirst').mockResolvedValue(null);
+    const token = signAccess('customer-1', RoleName.CUSTOMER);
+    try {
+      const res = await request(app).post('/api/v1/orders')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ items: [{ itemId: 'menu-1', quantity: 1 }], addressId: 'other-address', paymentMethod: 'CASH' });
+      expect(res.status).toBe(403);
+      expect(findAddressSpy).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'other-address', userId: 'customer-1' },
+      }));
+    } finally {
+      findAddressSpy.mockRestore();
+    }
+  });
+
+  it('rejects reservations scheduled in the past', async () => {
+    const token = signAccess('customer-1', RoleName.CUSTOMER);
+    const res = await request(app).post('/api/v1/reservations')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ date: '2020-01-01T19:30:00.000Z', time: '19:30', guests: 2 });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/future/i);
+  });
+
   it('signs short-lived access tokens', () => {
     const token = signAccess('test-user', RoleName.ADMIN);
     const payload = jwt.verify(token, process.env.JWT_ACCESS_SECRET || 'development-access-secret-change-me') as any;

@@ -386,13 +386,18 @@ export function createApp() {
       if (body.paymentMethod === 'CARD' && (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET)) {
         return res.status(503).json({ message: 'Card payments are unavailable. Choose cash on delivery.' });
       }
+      if (body.addressId) {
+        const address = await prisma.address.findFirst({ where: { id: body.addressId, userId: req.user!.id } });
+        if (!address) return res.status(403).json({ message: 'Address does not belong to the authenticated customer' });
+      }
       const dbItems = await prisma.menuItem.findMany({ where: { id: { in: body.items.map(i => i.itemId) }, available: true } });
       if (dbItems.length !== body.items.length) return res.status(400).json({ message: 'One or more items are unavailable' });
+      if (new Set(body.items.map(item => item.itemId)).size !== body.items.length) return res.status(400).json({ message: 'Duplicate menu items must be combined into one quantity' });
       const subtotal = dbItems.reduce((sum, item) => sum + Number(item.price) * body.items.find(i => i.itemId === item.id)!.quantity, 0);
       const deliveryFee = body.paymentMethod === 'CASH' ? 4.5 : 4.5;
       const order = await prisma.order.create({
         data: {
-          orderNumber: `SV-${Date.now().toString().slice(-8)}`,
+          orderNumber: `SV-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
           userId: req.user!.id, addressId: body.addressId, subtotal, deliveryFee, total: subtotal + deliveryFee, notes: body.notes,
           items: { create: dbItems.map(item => ({ itemId: item.id, name: item.name, unitPrice: item.price, quantity: body.items.find(i => i.itemId === item.id)!.quantity, options: body.items.find(i => i.itemId === item.id)!.options })) },
           payment: { create: { method: body.paymentMethod as PaymentMethod, amount: subtotal + deliveryFee, status: body.paymentMethod === 'CASH' ? 'PENDING' : 'PENDING' } },
@@ -500,6 +505,8 @@ export function createApp() {
   router.post('/reservations', requireAuth, async (req: AuthRequest, res, next) => {
     try {
       const body = z.object({ date: z.string().datetime(), time: z.string().regex(/^\d{2}:\d{2}$/), guests: z.number().int().min(1).max(20), specialNotes: z.string().optional() }).parse(req.body);
+      const reservationDate = new Date(body.date);
+      if (reservationDate.getTime() <= Date.now()) return res.status(400).json({ message: 'Reservation date and time must be in the future' });
       const existing = await prisma.reservation.count({ where: { date: new Date(body.date), time: body.time, status: { in: [ReservationStatus.PENDING, ReservationStatus.CONFIRMED] } } });
       if (existing >= 8) return res.status(409).json({ message: 'This reservation slot is fully booked' });
       res.status(201).json(await prisma.reservation.create({ data: { userId: req.user!.id, date: new Date(body.date), time: body.time, guests: body.guests, specialNotes: body.specialNotes } }));

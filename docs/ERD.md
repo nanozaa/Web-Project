@@ -15,6 +15,20 @@ erDiagram
   MENU-ITEM ||--o{ REVIEW : receives
   ORDER ||--o{ ORDER-ITEM : contains
   ORDER ||--o| PAYMENT : has
+  REFRESH-TOKEN {
+    string id PK
+    string tokenHash UK
+    string userId FK
+    datetime expiresAt
+    boolean revoked
+  }
+  DAILY-SALES-REPORT {
+    string id PK
+    datetime reportDate UK
+    int totalOrders
+    decimal totalRevenue
+    json popularDishes
+  }
 
   ROLE { string id PK string name UK }
   USER { string id PK string email UK string passwordHash string roleId FK }
